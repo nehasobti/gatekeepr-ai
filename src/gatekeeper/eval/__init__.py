@@ -7,7 +7,6 @@ from gatekeeper.eval.report import (
 )
 from gatekeeper.eval.runner import (
     EvalPlatform,
-    detect_scanner_status,
     load_eval_cases,
     materialize_patch_files,
     run_evaluation,
@@ -25,6 +24,10 @@ from gatekeeper.eval.scoring import (
     EvalSummaryMetrics,
     ScannerStatus,
     aggregate_scores,
+    build_scanner_statuses,
+    format_incomplete_banner,
+    matches_expected_finding,
+    normalize_cwe,
     score_case,
 )
 
@@ -40,10 +43,13 @@ __all__ = [
     "ExpectedFindingSpec",
     "ScannerStatus",
     "aggregate_scores",
-    "detect_scanner_status",
+    "build_scanner_statuses",
+    "format_incomplete_banner",
     "load_case_spec",
     "load_eval_cases",
+    "matches_expected_finding",
     "materialize_patch_files",
+    "normalize_cwe",
     "print_eval_table",
     "run_evaluation",
     "score_case",

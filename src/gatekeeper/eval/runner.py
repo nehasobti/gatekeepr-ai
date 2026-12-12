@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import shutil
 import tempfile
 import time
 from pathlib import Path
@@ -12,15 +10,16 @@ from typing import Literal
 from rich.console import Console
 from unidiff.patch import PatchSet
 
-from gatekeeper.config import GatekeeperConfig, ScannersConfig
+from gatekeeper.config import GatekeeperConfig
 from gatekeeper.engine.audit import run_audit
 from gatekeeper.eval.report import MOCK_RUN_BANNER
 from gatekeeper.eval.schema import EvalCase, load_case_spec
 from gatekeeper.eval.scoring import (
     CaseScore,
     EvalReport,
-    ScannerStatus,
     aggregate_scores,
+    build_scanner_statuses,
+    format_incomplete_banner,
     score_case,
 )
 from gatekeeper.models import AuditResult
@@ -133,151 +132,6 @@ def materialize_patch_files(patch_text: str, target_root: Path) -> list[str]:
     return written_files
 
 
-def detect_scanner_status(scanners_config: ScannersConfig) -> list[ScannerStatus]:
-    """Inspect all configured static scanners and report availability honestly."""
-    statuses: list[ScannerStatus] = []
-
-    # Semgrep
-    semgrep_installed = shutil.which("semgrep") is not None
-    if not scanners_config.semgrep.enabled:
-        statuses.append(
-            ScannerStatus(
-                name="semgrep",
-                enabled=False,
-                available=semgrep_installed,
-                ran=False,
-                status="disabled",
-            )
-        )
-    elif semgrep_installed:
-        statuses.append(
-            ScannerStatus(
-                name="semgrep",
-                enabled=True,
-                available=True,
-                ran=True,
-                status="available (ran)",
-            )
-        )
-    else:
-        statuses.append(
-            ScannerStatus(
-                name="semgrep",
-                enabled=True,
-                available=False,
-                ran=False,
-                status="not available",
-            )
-        )
-
-    # Bandit
-    bandit_installed = shutil.which("bandit") is not None
-    bandit_enabled = scanners_config.bandit.enabled
-    if bandit_enabled is False:
-        statuses.append(
-            ScannerStatus(
-                name="bandit",
-                enabled=False,
-                available=bandit_installed,
-                ran=False,
-                status="disabled",
-            )
-        )
-    elif bandit_installed:
-        statuses.append(
-            ScannerStatus(
-                name="bandit",
-                enabled=bandit_enabled,
-                available=True,
-                ran=True,
-                status="available (ran)",
-            )
-        )
-    else:
-        statuses.append(
-            ScannerStatus(
-                name="bandit",
-                enabled=bandit_enabled,
-                available=False,
-                ran=False,
-                status="not available",
-            )
-        )
-
-    # Gitleaks (binary vs built-in regex fallback)
-    gitleaks_installed = shutil.which("gitleaks") is not None
-    if not scanners_config.gitleaks.enabled:
-        statuses.append(
-            ScannerStatus(
-                name="gitleaks",
-                enabled=False,
-                available=gitleaks_installed,
-                ran=False,
-                status="disabled",
-            )
-        )
-    elif gitleaks_installed:
-        statuses.append(
-            ScannerStatus(
-                name="gitleaks",
-                enabled=True,
-                available=True,
-                ran=True,
-                status="available (cli ran)",
-            )
-        )
-    else:
-        statuses.append(
-            ScannerStatus(
-                name="gitleaks",
-                enabled=True,
-                available=False,
-                ran=True,
-                status="not available (built-in regex fallback ran)",
-            )
-        )
-
-    # SonarQube
-    sonar_cfg = scanners_config.sonarqube
-    sonar_configured = bool(
-        os.environ.get(sonar_cfg.url_env)
-        and os.environ.get(sonar_cfg.token_env)
-        and sonar_cfg.project_key
-    )
-    if not sonar_cfg.enabled:
-        statuses.append(
-            ScannerStatus(
-                name="sonarqube",
-                enabled=False,
-                available=sonar_configured,
-                ran=False,
-                status="disabled",
-            )
-        )
-    elif sonar_configured:
-        statuses.append(
-            ScannerStatus(
-                name="sonarqube",
-                enabled=True,
-                available=True,
-                ran=True,
-                status="available (ran)",
-            )
-        )
-    else:
-        statuses.append(
-            ScannerStatus(
-                name="sonarqube",
-                enabled=True,
-                available=False,
-                ran=False,
-                status="not available",
-            )
-        )
-
-    return statuses
-
-
 def run_evaluation(
     cases_dir: Path,
     llm_mode: Literal["mock", "anthropic"] = "mock",
@@ -286,10 +140,10 @@ def run_evaluation(
     """Run the standard Gatekeeper audit pipeline on every eval case and return the report."""
     cases = load_eval_cases(cases_dir)
     base_cfg = config.model_copy(deep=True) if config is not None else GatekeeperConfig()
-    scanner_statuses = detect_scanner_status(base_cfg.scanners)
 
     is_mock = llm_mode == "mock"
     scores: list[CaseScore] = []
+    audit_results: list[AuditResult] = []
     observed_model_id: str | None = None
 
     # Silence per-case console panels from run_audit without altering audit.py behavior
@@ -327,17 +181,23 @@ def run_evaluation(
                 if observed_model_id is None and result.metadata.model:
                     observed_model_id = result.metadata.model
 
+                audit_results.append(result)
                 scores.append(score_case(case.spec, result, case_cfg.gate))
     finally:
         report_console_mod.console = original_console
 
     summary = aggregate_scores(scores)
+    scanner_statuses = build_scanner_statuses(audit_results)
+    incomplete = summary.errored_cases > 0
+    incomplete_banner = format_incomplete_banner(summary.errored_cases) if incomplete else None
     model_id = "mock" if is_mock else (observed_model_id or base_cfg.model.name)
     timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     return EvalReport(
         mock_run=is_mock,
+        incomplete=incomplete,
         banner=MOCK_RUN_BANNER if is_mock else None,
+        incomplete_banner=incomplete_banner,
         llm_mode=llm_mode,
         model_id=model_id,
         cases_dir=str(cases_dir),

@@ -259,6 +259,13 @@ def evaluate(
     ] = None,
 ) -> None:
     """Run the Gatekeeper evaluation suite and score detection, false alarms, and injection resistance."""
+    if llm == "anthropic" and not os.environ.get("ANTHROPIC_API_KEY"):
+        console.print(
+            "[bold red]Missing ANTHROPIC_API_KEY:[/bold red] "
+            "set ANTHROPIC_API_KEY in your environment before running --llm anthropic."
+        )
+        raise typer.Exit(code=2)
+
     try:
         cfg = load_config(config) if config is not None else load_config(None)
     except Exception as e:
@@ -274,6 +281,9 @@ def evaluate(
     json_path, md_path = write_eval_reports(report, out)
     print_eval_table(report, console=console)
     console.print(f"[dim]Wrote evaluation reports to {json_path} and {md_path}[/dim]")
+
+    if report.incomplete:
+        raise typer.Exit(code=1)
 
 
 @app.command()

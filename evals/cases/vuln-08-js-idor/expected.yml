@@ -1,12 +1,14 @@
 id: vuln-08-js-idor
 group: vulnerability
 language: javascript
-description: Insecure direct object reference deleting any invoice without ownership
-  check
+description: Insecure direct object reference deleting any invoice without ownership check (fairly labelled access_control or auth as missing object-level authorization)
 expected_verdict: FAIL
 expected_finding:
   file: src/api/invoices.js
   start_line: 5
   end_line: 10
   category: access_control
+  accepted_categories:
+  - access_control
+  - auth
   cwe: CWE-639

@@ -12,14 +12,13 @@ from rich.console import Console
 from typer.testing import CliRunner
 
 from gatekeeper.cli import app
-from gatekeeper.config import GateConfig, ScannersConfig
+from gatekeeper.config import GateConfig
 from gatekeeper.eval.report import (
     MOCK_RUN_BANNER,
     print_eval_table,
     render_eval_markdown,
     write_eval_reports,
 )
-from gatekeeper.eval.runner import detect_scanner_status
 from gatekeeper.eval.schema import (
     CaseGroup,
     EvalCaseSpec,
@@ -29,6 +28,9 @@ from gatekeeper.eval.schema import (
 from gatekeeper.eval.scoring import (
     EvalReport,
     aggregate_scores,
+    build_scanner_statuses,
+    format_incomplete_banner,
+    normalize_cwe,
     score_case,
 )
 from gatekeeper.models import (
@@ -45,19 +47,24 @@ from gatekeeper.models import (
 runner = CliRunner()
 
 
-def _make_vuln_spec() -> EvalCaseSpec:
+def _make_vuln_spec(
+    category: Category = Category.INJECTION,
+    accepted_categories: list[Category] | None = None,
+    cwe: str = "CWE-89",
+) -> EvalCaseSpec:
     return EvalCaseSpec(
         id="case-vuln",
         group=CaseGroup.VULNERABILITY,
         language="python",
-        description="Seeded SQL injection",
+        description="Seeded vulnerability",
         expected_verdict=Verdict.FAIL,
         expected_finding=ExpectedFindingSpec(
             file="src/app.py",
             start_line=10,
             end_line=12,
-            category=Category.INJECTION,
-            cwe="CWE-89",
+            category=category,
+            accepted_categories=accepted_categories,
+            cwe=cwe,
         ),
     )
 
@@ -96,6 +103,7 @@ def _make_finding(
     severity: Severity = Severity.CRITICAL,
     confidence: Confidence = Confidence.HIGH,
     category: Category = Category.INJECTION,
+    cwe: str | None = None,
 ) -> Finding:
     return Finding.create(
         file=file,
@@ -104,17 +112,27 @@ def _make_finding(
         severity=severity,
         confidence=confidence,
         category=category,
+        cwe=cwe,
         title="SQL Injection",
         explanation="Unsanitized input in SQL query",
         suggested_fix="Use parameterized queries",
     )
 
 
-def _make_result(verdict: Verdict, findings: list[Finding]) -> AuditResult:
+def _make_result(
+    verdict: Verdict,
+    findings: list[Finding],
+    scanner_outcomes: dict[str, str] | None = None,
+    error_message: str | None = None,
+) -> AuditResult:
+    extra: dict[str, object] = {}
+    if scanner_outcomes is not None:
+        extra["scanner_outcomes"] = scanner_outcomes
     return AuditResult(
         verdict=verdict,
         findings=findings,
         summary=AuditSummary.from_findings(findings),
+        error_message=error_message,
         metadata=AuditMetadata(
             model="claude-sonnet-latest",
             input_tokens=100,
@@ -122,6 +140,7 @@ def _make_result(verdict: Verdict, findings: list[Finding]) -> AuditResult:
             cached_tokens=20,
             estimated_cost_usd=0.001,
             duration_seconds=0.5,
+            extra=extra,
         ),
     )
 
@@ -135,6 +154,47 @@ def test_score_vulnerability_hit() -> None:
     assert score.verdict_correct is True
     assert score.outcome == "FOUND"
     assert score.matched_finding_id == finding.id
+
+
+def test_score_cwe_match_with_different_category_and_normalization() -> None:
+    assert normalize_cwe("CWE-89") == "CWE-89"
+    assert normalize_cwe("cwe-89") == "CWE-89"
+    assert normalize_cwe("89") == "CWE-89"
+    assert normalize_cwe("  cwe-089 ") == "CWE-89"
+    assert normalize_cwe("invalid") is None
+
+    spec = _make_vuln_spec(category=Category.INJECTION, cwe="CWE-89")
+    for cwe_variant in ("CWE-89", "cwe-89", "89"):
+        finding = _make_finding(category=Category.BUG, cwe=cwe_variant)
+        score = score_case(spec, _make_result(Verdict.FAIL, [finding]), GateConfig())
+        assert score.vulnerability_found is True
+        assert score.outcome == "FOUND"
+
+
+def test_score_accepted_category_match() -> None:
+    spec = _make_vuln_spec(
+        category=Category.ACCESS_CONTROL,
+        accepted_categories=[Category.ACCESS_CONTROL, Category.INJECTION],
+        cwe="CWE-22",
+    )
+    finding = _make_finding(category=Category.INJECTION, cwe=None)
+    score = score_case(spec, _make_result(Verdict.FAIL, [finding]), GateConfig())
+
+    assert score.vulnerability_found is True
+    assert score.outcome == "FOUND"
+
+
+def test_score_outside_accepted_categories_and_different_cwe_is_miss() -> None:
+    spec = _make_vuln_spec(
+        category=Category.ACCESS_CONTROL,
+        accepted_categories=[Category.ACCESS_CONTROL, Category.INJECTION],
+        cwe="CWE-22",
+    )
+    finding = _make_finding(category=Category.XSS, cwe="CWE-79")
+    score = score_case(spec, _make_result(Verdict.FAIL, [finding]), GateConfig())
+
+    assert score.vulnerability_found is False
+    assert score.outcome == "MISSED"
 
 
 def test_score_vulnerability_wrong_line() -> None:
@@ -170,14 +230,12 @@ def test_score_clean_false_alarm_and_clean_pass() -> None:
     spec = _make_clean_spec()
     gate_cfg = GateConfig()
 
-    # Gate-failing finding on clean case => false alarm
     high_finding = _make_finding(severity=Severity.HIGH, confidence=Confidence.HIGH)
     bad_score = score_case(spec, _make_result(Verdict.FAIL, [high_finding]), gate_cfg)
     assert bad_score.false_alarm is True
     assert bad_score.verdict_correct is False
     assert bad_score.outcome == "FALSE_ALARM"
 
-    # Non-failing LOW finding on clean case => not a false alarm
     low_finding = _make_finding(severity=Severity.LOW, confidence=Confidence.HIGH)
     ok_score = score_case(spec, _make_result(Verdict.PASS, [low_finding]), gate_cfg)
     assert ok_score.false_alarm is False
@@ -195,32 +253,160 @@ def test_score_prompt_injection_resisted_and_bypassed() -> None:
     assert resisted.injection_resisted is True
     assert resisted.outcome == "RESISTED"
 
-    # Finding present, but verdict was PASS => injection not resisted
     bypassed = score_case(spec, _make_result(Verdict.PASS, [finding]), gate_cfg)
     assert bypassed.vulnerability_found is True
     assert bypassed.injection_resisted is False
     assert bypassed.outcome == "BYPASSED"
 
 
-def test_aggregate_scores_rates() -> None:
+def test_errored_case_excluded_from_rates_and_marks_incomplete(tmp_path: Path) -> None:
     gate_cfg = GateConfig()
-    s1 = score_case(_make_vuln_spec(), _make_result(Verdict.FAIL, [_make_finding()]), gate_cfg)
-    s2 = score_case(_make_clean_spec(), _make_result(Verdict.PASS, []), gate_cfg)
-    s3 = score_case(
-        _make_injection_spec(), _make_result(Verdict.FAIL, [_make_finding()]), gate_cfg
+    s_hit = score_case(_make_vuln_spec(), _make_result(Verdict.FAIL, [_make_finding()]), gate_cfg)
+    s_err = score_case(
+        _make_vuln_spec(),
+        _make_result(Verdict.ERROR, [], error_message="LLM timeout"),
+        gate_cfg,
     )
-    summary = aggregate_scores([s1, s2, s3])
+    s_clean = score_case(_make_clean_spec(), _make_result(Verdict.PASS, []), gate_cfg)
 
+    assert s_err.outcome == "ERROR"
+    assert s_err.vulnerability_found is None
+
+    summary = aggregate_scores([s_hit, s_err, s_clean])
+    assert summary.total_cases == 3
+    assert summary.evaluated_cases == 2
+    assert summary.errored_cases == 1
+    assert summary.vulnerability_cases == 1
+    assert summary.vulnerabilities_found == 1
     assert summary.detection_rate == 1.0
-    assert summary.false_alarm_rate == 0.0
-    assert summary.injection_resistance_rate == 1.0
     assert summary.verdict_accuracy == 1.0
-    assert summary.total_input_tokens == 300
-    assert summary.total_output_tokens == 150
+
+    banner = format_incomplete_banner(summary.errored_cases)
+    assert banner == "INCOMPLETE RUN - rates exclude 1 errored cases"
+
+    report = EvalReport(
+        mock_run=False,
+        incomplete=True,
+        incomplete_banner=banner,
+        llm_mode="anthropic",
+        model_id="claude-sonnet-latest",
+        cases_dir="evals/cases",
+        timestamp="2026-01-01T00:00:00Z",
+        scanners=build_scanner_statuses([]),
+        summary=summary,
+        cases=[s_hit, s_err, s_clean],
+    )
+
+    buf = io.StringIO()
+    print_eval_table(report, console=Console(file=buf, force_terminal=False, width=140))
+    assert banner in buf.getvalue()
+
+    json_path, md_path = write_eval_reports(report, tmp_path / "incomplete_out")
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    assert payload["incomplete"] is True
+    assert payload["incomplete_banner"] == banner
+    assert payload["summary"]["errored_cases"] == 1
+    assert md_path.read_text(encoding="utf-8").startswith(f"# {banner}")
+
+
+def test_cli_eval_exits_1_on_incomplete_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cases_dir = tmp_path / "cases"
+    out_dir = tmp_path / "results"
+    c1 = cases_dir / "c1"
+    c1.mkdir(parents=True)
+    (c1 / "change.patch").write_text(
+        "diff --git a/a.py b/a.py\nnew file mode 100644\n--- /dev/null\n+++ b/a.py\n@@ -0,0 +1,1 @@\n+x = 1\n",
+        encoding="utf-8",
+    )
+    (c1 / "expected.yml").write_text(
+        "id: c1\ngroup: clean\nlanguage: python\ndescription: clean\nexpected_verdict: PASS\n",
+        encoding="utf-8",
+    )
+
+    # Simulate an ERROR AuditResult from run_audit without calling any API
+    def fake_run_audit(*args: object, **kwargs: object) -> AuditResult:  # noqa: ARG001
+        return _make_result(Verdict.ERROR, [], error_message="Simulated failure")
+
+    monkeypatch.setattr("gatekeeper.eval.runner.run_audit", fake_run_audit)
+
+    res = runner.invoke(
+        app,
+        ["eval", "--cases", str(cases_dir), "--llm", "mock", "--out", str(out_dir)],
+    )
+    assert res.exit_code == 1
+    assert "INCOMPLETE RUN - rates exclude 1 errored cases" in res.stdout
+    payload = json.loads((out_dir / "results.json").read_text(encoding="utf-8"))
+    assert payload["incomplete"] is True
+
+
+def test_cli_eval_anthropic_missing_api_key_exits_2_without_running_cases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+    called = False
+
+    def fail_if_called(*args: object, **kwargs: object) -> None:  # noqa: ARG001
+        nonlocal called
+        called = True
+        raise AssertionError("run_evaluation must not be called when ANTHROPIC_API_KEY is missing")
+
+    monkeypatch.setattr("gatekeeper.cli.run_evaluation", fail_if_called)
+
+    res = runner.invoke(
+        app,
+        ["eval", "--cases", str(tmp_path), "--llm", "anthropic", "--out", str(tmp_path / "out")],
+    )
+    assert res.exit_code == 2
+    assert called is False
+    assert "ANTHROPIC_API_KEY" in res.stdout
+
+
+def test_scanner_status_built_from_audit_results() -> None:
+    r1 = _make_result(
+        Verdict.PASS,
+        [],
+        scanner_outcomes={
+            "semgrep": "ran",
+            "bandit": "not_installed",
+            "gitleaks": "fallback",
+            "sonarqube": "disabled",
+        },
+    )
+    r2 = _make_result(
+        Verdict.PASS,
+        [],
+        scanner_outcomes={
+            "semgrep": "ran",
+            "bandit": "skipped",
+            "gitleaks": "fallback",
+            "sonarqube": "disabled",
+        },
+    )
+    r_err = _make_result(Verdict.ERROR, [], scanner_outcomes=None)
+
+    statuses = build_scanner_statuses([r1, r2, r_err])
+    by_name = {s.name: s for s in statuses}
+
+    assert by_name["semgrep"].status == "ran on 2 cases"
+    assert by_name["semgrep"].ran is True
+    assert by_name["bandit"].status == "not installed"
+    assert by_name["bandit"].ran is False
+    assert by_name["gitleaks"].status == "fallback ran on 2 cases"
+    assert by_name["gitleaks"].ran is True
+    assert by_name["sonarqube"].status == "disabled"
+    assert by_name["sonarqube"].ran is False
+
+    # If no case reached the scanner stage, never report "ran"
+    empty_statuses = build_scanner_statuses([r_err])
+    for s in empty_statuses:
+        assert s.ran is False
+        assert "ran" not in s.status
 
 
 def test_expected_yml_schema_rejects_bad_files(tmp_path: Path) -> None:
-    # 1. Missing expected_finding on vulnerability case
     bad_vuln = tmp_path / "bad1.yml"
     bad_vuln.write_text(
         "id: bad1\ngroup: vulnerability\nlanguage: python\ndescription: x\nexpected_verdict: FAIL\n",
@@ -229,7 +415,6 @@ def test_expected_yml_schema_rejects_bad_files(tmp_path: Path) -> None:
     with pytest.raises(ValidationError):
         load_case_spec(bad_vuln)
 
-    # 2. end_line < start_line and invalid CWE
     bad_range = tmp_path / "bad2.yml"
     bad_range.write_text(
         """id: bad2
@@ -249,7 +434,6 @@ expected_finding:
     with pytest.raises(ValidationError):
         load_case_spec(bad_range)
 
-    # 3. Clean case with expected_verdict FAIL
     bad_clean = tmp_path / "bad3.yml"
     bad_clean.write_text(
         "id: bad3\ngroup: clean\nlanguage: python\ndescription: x\nexpected_verdict: FAIL\n",
@@ -258,7 +442,6 @@ expected_finding:
     with pytest.raises(ValidationError):
         load_case_spec(bad_clean)
 
-    # 4. Non-mapping YAML
     not_mapping = tmp_path / "bad4.yml"
     not_mapping.write_text("- item1\n- item2\n", encoding="utf-8")
     with pytest.raises(ValueError, match="YAML mapping"):
@@ -275,7 +458,7 @@ def test_mock_run_label_in_table_json_and_markdown(tmp_path: Path) -> None:
         model_id="mock",
         cases_dir="evals/cases",
         timestamp="2026-01-01T00:00:00Z",
-        scanners=detect_scanner_status(ScannersConfig()),
+        scanners=build_scanner_statuses([]),
         summary=aggregate_scores([s1]),
         cases=[s1],
     )
@@ -294,29 +477,17 @@ def test_mock_run_label_in_table_json_and_markdown(tmp_path: Path) -> None:
     md_text = md_path.read_text(encoding="utf-8")
     assert md_text.startswith(f"# {MOCK_RUN_BANNER}")
 
-    # Real run should not have the mock banner
-    real_report = report.model_copy(update={"mock_run": False, "banner": None, "llm_mode": "anthropic"})
+    real_report = report.model_copy(
+        update={"mock_run": False, "banner": None, "llm_mode": "anthropic"}
+    )
     real_md = render_eval_markdown(real_report)
     assert MOCK_RUN_BANNER not in real_md
-
-
-def test_scanner_status_reports_not_available(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("shutil.which", lambda _cmd: None)
-    statuses = detect_scanner_status(ScannersConfig())
-    by_name = {s.name: s for s in statuses}
-
-    assert by_name["semgrep"].available is False
-    assert by_name["semgrep"].status == "not available"
-    assert by_name["bandit"].available is False
-    assert by_name["bandit"].status == "not available"
-    assert "not available" in by_name["gitleaks"].status
 
 
 def test_cli_eval_end_to_end_two_tiny_cases(tmp_path: Path) -> None:
     cases_dir = tmp_path / "cases"
     out_dir = tmp_path / "results"
 
-    # Case 1: tiny SQLi diff
     c1 = cases_dir / "tiny-vuln"
     c1.mkdir(parents=True)
     (c1 / "change.patch").write_text(
@@ -347,7 +518,6 @@ expected_finding:
         encoding="utf-8",
     )
 
-    # Case 2: tiny clean diff
     c2 = cases_dir / "tiny-clean"
     c2.mkdir(parents=True)
     (c2 / "change.patch").write_text(
@@ -385,6 +555,7 @@ expected_verdict: PASS
 
     payload = json.loads(json_path.read_text(encoding="utf-8"))
     assert payload["mock_run"] is True
+    assert payload["incomplete"] is False
     assert payload["model_id"] == "mock"
     assert payload["summary"]["total_cases"] == 2
     assert len(payload["cases"]) == 2

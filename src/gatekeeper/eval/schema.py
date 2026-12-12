@@ -27,7 +27,11 @@ class ExpectedFindingSpec(BaseModel):
     file: str = Field(min_length=1, description="Relative path to target file in diff")
     start_line: int = Field(ge=1, description="1-based start line of expected finding")
     end_line: int = Field(ge=1, description="1-based end line of expected finding")
-    category: Category = Field(description="Expected Gatekeeper finding category")
+    category: Category = Field(description="Primary expected Gatekeeper finding category")
+    accepted_categories: list[Category] | None = Field(
+        default=None,
+        description="Optional list of fair category labels for this weakness (defaults to [category])",
+    )
     cwe: str = Field(description="Expected CWE identifier, e.g. CWE-89")
 
     @field_validator("file")
@@ -53,6 +57,17 @@ class ExpectedFindingSpec(BaseModel):
                 f"end_line ({self.end_line}) must be >= start_line ({self.start_line})"
             )
         return self
+
+    @property
+    def effective_categories(self) -> list[Category]:
+        """Return deduplicated list of accepted categories, always including primary category."""
+        if not self.accepted_categories:
+            return [self.category]
+        result: list[Category] = []
+        for cat in [self.category, *self.accepted_categories]:
+            if cat not in result:
+                result.append(cat)
+        return result
 
 
 class EvalCaseSpec(BaseModel):

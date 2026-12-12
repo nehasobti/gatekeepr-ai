@@ -5,13 +5,14 @@ from __future__ import annotations
 import concurrent.futures
 import logging
 import os
+import shutil
 import time
 from pathlib import Path
 
 import httpx
 
 from gatekeeper import __version__
-from gatekeeper.config import GatekeeperConfig
+from gatekeeper.config import GatekeeperConfig, ScannersConfig
 from gatekeeper.diff.chunker import DiffChunk, chunk_diff
 from gatekeeper.diff.parser import DiffResult, parse_diff
 from gatekeeper.engine.merge import merge_and_dedupe_findings
@@ -31,10 +32,71 @@ from gatekeeper.models import (
 from gatekeeper.notify import dispatch_notifications
 from gatekeeper.platforms.base import Platform
 from gatekeeper.report import print_console_report, write_all_reports
-from gatekeeper.scanners import run_all_scanners
+from gatekeeper.scanners import (
+    BanditScanner,
+    SemgrepScanner,
+    SonarQubeScanner,
+    run_all_scanners,
+)
 from gatekeeper.security.redactor import redact_text
 
 logger = logging.getLogger("gatekeeper.engine.audit")
+
+
+def _record_scanner_outcomes(
+    scanners_config: ScannersConfig,
+    changed_files: list[str],
+    repo_root: Path,
+    pr_id: str | None = None,
+) -> dict[str, str]:
+    """Record read-only per-scanner execution outcomes for this audit run."""
+    outcomes: dict[str, str] = {}
+    has_existing_files = any((repo_root / f).is_file() for f in changed_files)
+    has_py_files = any(f.endswith(".py") and (repo_root / f).is_file() for f in changed_files)
+
+    # Semgrep
+    if not scanners_config.semgrep.enabled:
+        outcomes["semgrep"] = "disabled"
+    elif not SemgrepScanner(scanners_config.semgrep).is_available():
+        outcomes["semgrep"] = "not_installed"
+    elif has_existing_files:
+        outcomes["semgrep"] = "ran"
+    else:
+        outcomes["semgrep"] = "skipped"
+
+    # Bandit
+    if scanners_config.bandit.enabled is False:
+        outcomes["bandit"] = "disabled"
+    elif scanners_config.bandit.enabled == "auto" and not any(
+        f.endswith(".py") for f in changed_files
+    ):
+        outcomes["bandit"] = "skipped"
+    elif not BanditScanner(scanners_config.bandit).is_available():
+        outcomes["bandit"] = "not_installed"
+    elif has_py_files:
+        outcomes["bandit"] = "ran"
+    else:
+        outcomes["bandit"] = "skipped"
+
+    # Gitleaks
+    if not scanners_config.gitleaks.enabled:
+        outcomes["gitleaks"] = "disabled"
+    elif not has_existing_files:
+        outcomes["gitleaks"] = "skipped"
+    elif shutil.which("gitleaks") is not None:
+        outcomes["gitleaks"] = "ran"
+    else:
+        outcomes["gitleaks"] = "fallback"
+
+    # SonarQube
+    if not scanners_config.sonarqube.enabled:
+        outcomes["sonarqube"] = "disabled"
+    elif SonarQubeScanner(scanners_config.sonarqube, pr_id=pr_id).is_available():
+        outcomes["sonarqube"] = "ran"
+    else:
+        outcomes["sonarqube"] = "not_installed"
+
+    return outcomes
 
 
 def run_audit(
@@ -215,12 +277,19 @@ def run_audit(
     changed_file_paths = [f.path for f in diff_res.files]
     changed_lines_by_file = {f.path: f.changed_line_numbers for f in diff_res.files}
     scanner_findings: list[Finding] = []
+    scanner_outcomes: dict[str, str] = {}
     try:
         scanner_findings = run_all_scanners(
             config=config.scanners,
             changed_files=changed_file_paths,
             repo_root=root,
             changed_lines_by_file=changed_lines_by_file,
+            pr_id=context.pr_id,
+        )
+        scanner_outcomes = _record_scanner_outcomes(
+            scanners_config=config.scanners,
+            changed_files=changed_file_paths,
+            repo_root=root,
             pr_id=context.pr_id,
         )
     except Exception as e:
@@ -347,6 +416,7 @@ def run_audit(
             "cached_chunk_hits": cached_hits_count,
             "scanner_findings_count": len(scanner_findings),
             "triaged_scanner_findings_count": len(confirmed_scanner_findings),
+            "scanner_outcomes": scanner_outcomes,
         },
     )
 

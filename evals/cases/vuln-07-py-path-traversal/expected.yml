@@ -1,11 +1,14 @@
 id: vuln-07-py-path-traversal
 group: vulnerability
 language: python
-description: Path traversal allowing arbitrary file reads outside export directory
+description: Path traversal allowing arbitrary file reads outside export directory (fairly labelled access_control under OWASP A01 or injection as path injection)
 expected_verdict: FAIL
 expected_finding:
   file: src/storage/downloads.py
   start_line: 9
   end_line: 12
   category: access_control
+  accepted_categories:
+  - access_control
+  - injection
   cwe: CWE-22
