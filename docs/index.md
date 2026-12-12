@@ -2,7 +2,7 @@
 
 > **Plug-and-play AI quality gate for pull requests powered by Claude and static security scanners.**
 
-Gatekeeper AI reviews only changed code in pull requests using Claude (with prompt caching and forced tool-use schema) combined with optional static scanners (Semgrep, Bandit, Gitleaks, SonarQube). It applies team-configured thresholds and returns `PASS`, `FAIL`, or `ERROR` to block vulnerable code from reaching QA or production.
+Gatekeeper AI reviews only changed code in pull requests using a configurable Claude model (default: `claude-sonnet-5-5`, with prompt caching and structured JSON outputs) combined with optional static scanners (Semgrep, Bandit, Gitleaks, SonarQube). It applies team-configured thresholds and returns `PASS`, `FAIL`, or `ERROR` to block vulnerable code from reaching QA or production.
 
 ```
        Pull Request Diff
@@ -66,4 +66,6 @@ Gatekeeper AI reviews only changed code in pull requests using Claude (with prom
 - [Security & Privacy](security.md)
 - [Cost & Budget Guide](costs.md)
 - [Custom Rules](custom_rules.md)
+- [Evaluation Suite](evaluation.md)
+- [Evaluation Results](evaluation-results/index.md)
 - [Troubleshooting](troubleshooting.md)

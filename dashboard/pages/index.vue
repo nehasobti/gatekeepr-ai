@@ -20,13 +20,35 @@
           </div>
         </div>
 
-        <div class="flex items-center space-x-4">
+        <div class="flex items-center space-x-3">
+          <span
+            v-if="demoData"
+            class="px-2.5 py-1 text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 rounded-lg"
+            title="Running on built-in sample data because DATABASE_URL is not configured"
+          >
+            Demo data
+          </span>
+          <span
+            v-if="readOnly"
+            class="px-2.5 py-1 text-xs font-semibold bg-slate-700/60 text-slate-300 border border-slate-600/60 rounded-lg"
+          >
+            Read-only
+          </span>
           <div class="hidden md:flex items-center px-3 py-1.5 rounded-lg bg-[#161F30] border border-[#1F293D] text-xs space-x-2">
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
             <span class="text-slate-300">Engine Active</span>
-            <span class="text-slate-500">|</span>
-            <span class="text-slate-400 font-mono">Claude 3.5 Sonnet</span>
+            <template v-if="latestModel">
+              <span class="text-slate-500">|</span>
+              <span class="text-slate-400 font-mono">{{ latestModel }}</span>
+            </template>
           </div>
+          <button
+            v-if="!readOnly"
+            type="button"
+            class="px-3.5 py-1.5 text-xs font-medium text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 rounded-lg transition-all cursor-pointer"
+          >
+            Sign in
+          </button>
           <button 
             @click="refreshData" 
             :disabled="loading"
@@ -119,8 +141,14 @@
             </div>
           </div>
           <div class="mt-4 flex items-baseline space-x-2">
-            <span class="text-3xl font-extrabold text-white font-mono tracking-tight">${{ (metrics?.totalCostUsd ?? 0).toFixed(4) }}</span>
-            <span class="text-xs text-slate-400">USD</span>
+            <template v-if="metrics?.totalCostUsd !== null && metrics?.totalCostUsd !== undefined">
+              <span class="text-3xl font-extrabold text-white font-mono tracking-tight">${{ Number(metrics.totalCostUsd).toFixed(4) }}</span>
+              <span class="text-xs text-slate-400">USD</span>
+            </template>
+            <span v-else class="text-xl font-bold text-slate-400 font-mono tracking-tight">not configured</span>
+          </div>
+          <div v-if="metrics?.totalCostUsd !== null && metrics?.totalCostUsd !== undefined && (metrics?.unpricedAuditsCount ?? 0) > 0" class="mt-1 text-[11px] text-amber-300">
+            Excludes {{ metrics.unpricedAuditsCount }} run{{ metrics.unpricedAuditsCount === 1 ? '' : 's' }} without configured cost
           </div>
           <div class="mt-3 text-[11px] text-slate-400 flex items-center space-x-1">
             <span class="text-indigo-300">{{ ((metrics?.totalTokens?.input ?? 0) / 1000).toFixed(1) }}k in</span>
@@ -173,7 +201,15 @@
                     </span>
                   </td>
                   <td class="py-3.5 px-4 text-center font-mono text-slate-400">{{ repo.totalFindings }}</td>
-                  <td class="py-3.5 px-4 text-right font-mono text-emerald-400">${{ repo.totalCostUsd }}</td>
+                  <td class="py-3.5 px-4 text-right font-mono" :class="repo.totalCostUsd !== null && repo.totalCostUsd !== undefined ? 'text-emerald-400' : 'text-slate-500'">
+                    <span v-if="repo.totalCostUsd !== null && repo.totalCostUsd !== undefined">
+                      ${{ Number(repo.totalCostUsd).toFixed(4) }}
+                      <span v-if="repo.unpricedAudits > 0" class="block text-[10px] text-amber-300 font-sans">
+                        ({{ repo.unpricedAudits }} unpriced)
+                      </span>
+                    </span>
+                    <span v-else>not configured</span>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -284,8 +320,8 @@
                 </td>
 
                 <!-- Cost -->
-                <td class="py-3.5 px-4 text-center text-emerald-400">
-                  ${{ (run.estimatedCostUsd || 0).toFixed(4) }}
+                <td class="py-3.5 px-4 text-center" :class="run.estimatedCostUsd !== null && run.estimatedCostUsd !== undefined ? 'text-emerald-400' : 'text-slate-500'">
+                  {{ run.estimatedCostUsd !== null && run.estimatedCostUsd !== undefined ? `$${Number(run.estimatedCostUsd).toFixed(4)}` : 'not configured' }}
                 </td>
 
                 <!-- Findings Summary -->
@@ -390,7 +426,9 @@
         <!-- Drawer Footer -->
         <div class="p-4 border-t border-[#1F293D] bg-[#141C2E] flex justify-between items-center text-xs text-slate-400 font-mono">
           <span>Tokens: {{ activeRunDrawer.inputTokens }} in / {{ activeRunDrawer.outputTokens }} out</span>
-          <span class="text-emerald-400">Run Spend: ${{ (activeRunDrawer.estimatedCostUsd || 0).toFixed(4) }}</span>
+          <span :class="activeRunDrawer.estimatedCostUsd !== null && activeRunDrawer.estimatedCostUsd !== undefined ? 'text-emerald-400' : 'text-slate-400'">
+            Run Spend: {{ activeRunDrawer.estimatedCostUsd !== null && activeRunDrawer.estimatedCostUsd !== undefined ? `$${Number(activeRunDrawer.estimatedCostUsd).toFixed(4)} (estimated at configured rates)` : 'not configured' }}
+          </span>
         </div>
       </div>
     </div>
@@ -415,6 +453,9 @@ const metrics = ref<any>(null);
 const topCategories = ref<any[]>([]);
 const severityMap = ref<any>({});
 const reposSummary = ref<any[]>([]);
+const demoData = ref(false);
+const readOnly = ref(false);
+const latestModel = ref<string | null>(null);
 
 const selectedRepo = ref('');
 const selectedVerdict = ref('');
@@ -429,6 +470,9 @@ async function refreshData() {
     ]);
     runs.value = (reportsRes as any).runs || [];
     repositories.value = (reportsRes as any).repositories || [];
+    demoData.value = Boolean((reportsRes as any).demoData);
+    readOnly.value = Boolean((reportsRes as any).readOnly);
+    latestModel.value = (reportsRes as any).latestModel || null;
     metrics.value = (metricsRes as any).metrics || null;
     topCategories.value = (metricsRes as any).topCategories || [];
     severityMap.value = (metricsRes as any).severityBreakdown || {};

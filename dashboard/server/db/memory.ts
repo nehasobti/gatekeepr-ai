@@ -37,7 +37,7 @@ export interface InMemoryAuditRun {
   inputTokens?: number;
   outputTokens?: number;
   cachedTokens?: number;
-  estimatedCostUsd?: number;
+  estimatedCostUsd?: number | null;
   summary: {
     critical: number;
     high: number;
@@ -80,12 +80,12 @@ export const inMemoryDb: {
       sourceBranch: 'feature/stripe-v3-upgrade',
       targetBranch: 'main',
       verdict: 'FAIL',
-      model: 'claude-3-5-sonnet-20241022',
+      model: 'claude-sonnet-5-5',
       durationSeconds: 3.42,
       inputTokens: 3820,
       outputTokens: 540,
       cachedTokens: 1450,
-      estimatedCostUsd: 0.0168,
+      estimatedCostUsd: null,
       createdAt: new Date(Date.now() - 1000 * 60 * 35).toISOString(),
       summary: {
         critical: 1,
@@ -159,12 +159,12 @@ export const inMemoryDb: {
       sourceBranch: 'fix/refund-race-condition',
       targetBranch: 'main',
       verdict: 'PASS',
-      model: 'claude-3-5-sonnet-20241022',
+      model: 'claude-sonnet-5-5',
       durationSeconds: 2.15,
       inputTokens: 2150,
       outputTokens: 180,
       cachedTokens: 1200,
-      estimatedCostUsd: 0.0075,
+      estimatedCostUsd: null,
       createdAt: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
       summary: {
         critical: 0,
@@ -188,12 +188,12 @@ export const inMemoryDb: {
       sourceBranch: 'feature/jwt-refresh-flow',
       targetBranch: 'master',
       verdict: 'FAIL',
-      model: 'claude-3-5-sonnet-20241022',
+      model: 'claude-sonnet-5-5',
       durationSeconds: 2.88,
       inputTokens: 3100,
       outputTokens: 410,
       cachedTokens: 1100,
-      estimatedCostUsd: 0.0125,
+      estimatedCostUsd: null,
       createdAt: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
       summary: {
         critical: 1,
@@ -250,12 +250,12 @@ export const inMemoryDb: {
       sourceBranch: 'patch/rotate-jwks-certs',
       targetBranch: 'master',
       verdict: 'PASS',
-      model: 'claude-3-5-sonnet-20241022',
+      model: 'claude-sonnet-5-5',
       durationSeconds: 1.84,
       inputTokens: 1980,
       outputTokens: 140,
       cachedTokens: 980,
-      estimatedCostUsd: 0.0062,
+      estimatedCostUsd: null,
       createdAt: new Date(Date.now() - 1000 * 60 * 360).toISOString(),
       summary: {
         critical: 0,

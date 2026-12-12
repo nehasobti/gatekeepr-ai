@@ -70,7 +70,7 @@ export const auditRuns = pgTable('audit_runs', {
   inputTokens: integer('input_tokens').default(0),
   outputTokens: integer('output_tokens').default(0),
   cachedTokens: integer('cached_tokens').default(0),
-  estimatedCostUsd: numeric('estimated_cost_usd').default('0'),
+  estimatedCostUsd: numeric('estimated_cost_usd'),
   summary: jsonb('summary'), // { critical, high, medium, low, info, total }
   metadata: jsonb('metadata'),
   createdAt: timestamp('created_at').notNull().defaultNow(),

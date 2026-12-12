@@ -1,23 +1,24 @@
 # Gatekeeper AI Web Dashboard
 
-Real-time enterprise dashboard for **Gatekeeper AI** pull request audits, security gates, and LLM triage.
+Web dashboard for **Gatekeeper AI** pull request audits, security gates, and LLM triage.
 
-Built with **Nuxt 4 / Vue 3**, **Tailwind CSS**, **Drizzle ORM**, **Neon PostgreSQL**, and **Better Auth**.
-
----
-
-## 🌟 Key Features
-
-- **Executive Quality Metrics**: Gate pass rate percentage, total audits, count of issues blocked, total LLM spend, and token caching metrics.
-- **Multi-Repository Aggregation**: Pass rate and cost tracking across all monitored services (e.g. `org/payments-service`, `org/auth-gateway`).
-- **Security & Quality Categories**: Live breakdown of detected vulnerability classes (Secrets, Auth, Crypto, Injection, Code Smells).
-- **Interactive PR Audit History**: Filter runs by repository or verdict (`PASS`, `FAIL`), view execution time, and click **Inspect** to open the drawer modal.
-- **Finding Inspection Drawer**: Displays file coordinates, CWE tags, scanner source (Claude, Semgrep, Gitleaks, Bandit), clear explanations, and syntax-highlighted remediation recommendations.
-- **Direct CLI Ingestion**: `gatekeeper audit --publish-url https://dashboard-domain/api/reports --publish-token <token>` posts audit payloads directly into the database.
+Built with **Nuxt / Vue 3**, **Tailwind CSS**, **Drizzle ORM**, **Neon PostgreSQL**, and **Better Auth**.
 
 ---
 
-## 🚀 Setup & Local Development
+## Key Features
+
+- **Quality Metrics**: Gate pass rate percentage, total audits, count of issues blocked, token usage, and configured cost totals (showing `not configured` whenever pricing is unset).
+- **Multi-Repository Aggregation**: Pass rate and audit totals across connected repositories.
+- **Security & Quality Categories**: Breakdown of detected vulnerability classes (Secrets, Auth, Crypto, Injection, Code Smells).
+- **Interactive PR Audit History**: Filter runs by repository or verdict (`PASS`, `FAIL`), view execution time, and click **Inspect** to open the detail drawer.
+- **Finding Inspection Drawer**: Displays file coordinates, CWE tags, scanner source (Claude, Semgrep, Gitleaks, Bandit), explanations, and suggested remediations.
+- **Demo Data & Read-Only Modes**: Displays a **Demo data** badge whenever running without `DATABASE_URL`. Setting `GK_DASHBOARD_READ_ONLY=true` disables `POST /api/reports` and hides sign-in for public read-only deployments.
+- **Direct CLI Ingestion**: `gatekeeper audit --publish-url https://dashboard-domain/api/reports --publish-token <token>` posts audit payloads directly into the database (when read-only mode is disabled).
+
+---
+
+## Setup & Local Development
 
 ### 1. Install Dependencies
 ```bash
@@ -32,8 +33,11 @@ DATABASE_URL=postgresql://user:password@ep-sample-pooler.region.neon.tech/neondb
 
 # Better Auth Secret key
 BETTER_AUTH_SECRET=gatekeeper-super-secret-key-32chars-min
+
+# Optional: set to true for a public read-only demo deployment
+GK_DASHBOARD_READ_ONLY=false
 ```
-*(Note: If `DATABASE_URL` is omitted, the dashboard runs seamlessly with high-speed in-memory demo data.)*
+*(If `DATABASE_URL` is omitted, the dashboard runs on built-in sample data and displays a **Demo data** badge.)*
 
 ### 3. Run Development Server
 ```bash
@@ -48,8 +52,8 @@ npm run build
 
 ---
 
-## 📡 API Endpoints
+## API Endpoints
 
 - `GET /api/reports`: Lists audit runs with repository and findings details.
-- `POST /api/reports`: Ingests `report.json` output from the Gatekeeper AI CLI engine.
-- `GET /api/metrics`: Aggregates pass rates, top categories, and cost per repository.
+- `POST /api/reports`: Ingests `report.json` output from the Gatekeeper AI CLI engine (returns `403` when `GK_DASHBOARD_READ_ONLY=true`).
+- `GET /api/metrics`: Aggregates pass rates, top categories, and configured cost per repository.

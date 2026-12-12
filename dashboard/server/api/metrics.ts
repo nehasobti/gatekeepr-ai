@@ -1,15 +1,26 @@
 import { inMemoryDb } from '../db/memory';
+import { getDb } from '../db';
 
 export default defineEventHandler(async () => {
   const runs = inMemoryDb.auditRuns;
   const repos = inMemoryDb.repositories;
+  const demoData = !getDb();
+  const cfg = useRuntimeConfig();
+  const readOnly = Boolean(
+    cfg.readOnly ||
+      process.env.GK_DASHBOARD_READ_ONLY === 'true' ||
+      process.env.NUXT_PUBLIC_READ_ONLY === 'true'
+  );
 
   const totalAudits = runs.length;
   const passCount = runs.filter((r) => r.verdict === 'PASS').length;
   const failCount = runs.filter((r) => r.verdict === 'FAIL').length;
   const passRate = totalAudits > 0 ? Math.round((passCount / totalAudits) * 100) : 100;
+  const latestModel = runs.length > 0 ? runs[0].model || null : null;
 
-  let totalCostUsd = 0;
+  let totalCostAccumulator = 0;
+  let pricedAuditsCount = 0;
+  let unpricedAuditsCount = 0;
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
   let totalCachedTokens = 0;
@@ -31,7 +42,9 @@ export default defineEventHandler(async () => {
       name: string;
       totalAudits: number;
       passedAudits: number;
-      totalCostUsd: number;
+      totalCostAccumulator: number;
+      pricedAudits: number;
+      unpricedAudits: number;
       totalFindings: number;
     }
   > = {};
@@ -42,13 +55,22 @@ export default defineEventHandler(async () => {
       name: repo.name,
       totalAudits: 0,
       passedAudits: 0,
-      totalCostUsd: 0,
+      totalCostAccumulator: 0,
+      pricedAudits: 0,
+      unpricedAudits: 0,
       totalFindings: 0,
     };
   }
 
   for (const run of runs) {
-    totalCostUsd += run.estimatedCostUsd || 0;
+    const hasCost = run.estimatedCostUsd !== null && run.estimatedCostUsd !== undefined;
+    if (hasCost) {
+      totalCostAccumulator += Number(run.estimatedCostUsd);
+      pricedAuditsCount += 1;
+    } else {
+      unpricedAuditsCount += 1;
+    }
+
     totalInputTokens += run.inputTokens || 0;
     totalOutputTokens += run.outputTokens || 0;
     totalCachedTokens += run.cachedTokens || 0;
@@ -58,7 +80,12 @@ export default defineEventHandler(async () => {
       if (run.verdict === 'PASS') {
         repoStats[run.repoId].passedAudits += 1;
       }
-      repoStats[run.repoId].totalCostUsd += run.estimatedCostUsd || 0;
+      if (hasCost) {
+        repoStats[run.repoId].totalCostAccumulator += Number(run.estimatedCostUsd);
+        repoStats[run.repoId].pricedAudits += 1;
+      } else {
+        repoStats[run.repoId].unpricedAudits += 1;
+      }
     }
 
     for (const f of run.findings) {
@@ -82,19 +109,29 @@ export default defineEventHandler(async () => {
     .sort((a, b) => b.count - a.count);
 
   const reposSummary = Object.values(repoStats).map((r) => ({
-    ...r,
+    repoId: r.repoId,
+    name: r.name,
+    totalAudits: r.totalAudits,
+    passedAudits: r.passedAudits,
+    totalFindings: r.totalFindings,
     passRate: r.totalAudits > 0 ? Math.round((r.passedAudits / r.totalAudits) * 100) : 100,
-    totalCostUsd: Number(r.totalCostUsd.toFixed(4)),
+    totalCostUsd: r.pricedAudits > 0 ? Number(r.totalCostAccumulator.toFixed(4)) : null,
+    unpricedAudits: r.unpricedAudits,
   }));
 
   return {
+    demoData,
+    readOnly,
+    latestModel,
     metrics: {
       totalAudits,
       passCount,
       failCount,
       passRate,
       totalIssuesBlocked,
-      totalCostUsd: Number(totalCostUsd.toFixed(4)),
+      totalCostUsd: pricedAuditsCount > 0 ? Number(totalCostAccumulator.toFixed(4)) : null,
+      pricedAuditsCount,
+      unpricedAuditsCount,
       totalTokens: {
         input: totalInputTokens,
         output: totalOutputTokens,

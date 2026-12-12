@@ -8,7 +8,7 @@ export default defineNuxtConfig({
   ],
   app: {
     head: {
-      title: 'Gatekeeper AI — Enterprise Quality Gate & Audit Dashboard',
+      title: 'Gatekeeper AI — Quality Gate & Audit Dashboard',
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
@@ -25,8 +25,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     databaseUrl: process.env.DATABASE_URL || '',
     authSecret: process.env.BETTER_AUTH_SECRET || 'gatekeeper-secret-dev-key-change-in-prod',
+    readOnly: process.env.GK_DASHBOARD_READ_ONLY === 'true' || process.env.NUXT_PUBLIC_READ_ONLY === 'true',
     public: {
-      appName: 'Gatekeeper AI'
+      appName: 'Gatekeeper AI',
+      readOnly: process.env.GK_DASHBOARD_READ_ONLY === 'true' || process.env.NUXT_PUBLIC_READ_ONLY === 'true'
     }
   }
 })

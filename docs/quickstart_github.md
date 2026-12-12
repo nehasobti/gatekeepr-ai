@@ -8,7 +8,7 @@ This guide gets Gatekeeper AI running on GitHub pull requests in under 5 minutes
 
 Navigate to your repository's **Settings > Secrets and variables > Actions** and add:
 
-- `ANTHROPIC_API_KEY`: Your Anthropic API key with access to Claude 3.5 / 3.7 models.
+- `ANTHROPIC_API_KEY`: Your Anthropic API key for your configured Claude model (default: `claude-sonnet-5-5`).
 - *(Optional)* `GK_SLACK_WEBHOOK`: Slack Incoming Webhook URL.
 - *(Optional)* `GK_TEAMS_WEBHOOK`: Microsoft Teams Workflows webhook URL.
 

@@ -53,6 +53,7 @@ nav:
       - Cost Guide & Optimization: costs.md
       - Custom Rules & Prompts: custom_rules.md
       - Evaluation Suite: evaluation.md
+      - Evaluation Results: evaluation-results/index.md
       - Troubleshooting: troubleshooting.md
   - Reference:
       - Changelog: changelog.md

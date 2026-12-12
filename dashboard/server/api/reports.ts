@@ -1,12 +1,29 @@
 import { inMemoryDb } from '../db/memory';
 import { getDb, schema } from '../db';
-import { eq, desc } from 'drizzle-orm';
+import { desc } from 'drizzle-orm';
+
+function isReadOnlyMode(): boolean {
+  const cfg = useRuntimeConfig();
+  return Boolean(
+    cfg.readOnly ||
+      process.env.GK_DASHBOARD_READ_ONLY === 'true' ||
+      process.env.NUXT_PUBLIC_READ_ONLY === 'true'
+  );
+}
 
 export default defineEventHandler(async (event) => {
   const method = getMethod(event);
   const db = getDb();
+  const readOnly = isReadOnlyMode();
 
   if (method === 'POST') {
+    if (readOnly) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'Dashboard is in read-only mode; report ingestion is disabled.',
+      });
+    }
+
     // Ingest report.json payload sent from Gatekeeper CLI
     const body = await readBody(event);
     if (!body || !body.verdict) {
@@ -17,6 +34,11 @@ export default defineEventHandler(async (event) => {
     const repoSlug = meta.repo_id || meta.repo_slug || (meta.pr_id ? `repo-${meta.pr_id}` : 'default-repo');
     const runId = meta.run_id || `run-${Date.now()}`;
     const now = new Date().toISOString();
+    const rawCost = meta.estimated_cost_usd;
+    const parsedCost: number | null =
+      rawCost === null || rawCost === undefined || Number.isNaN(Number(rawCost))
+        ? null
+        : Number(rawCost);
 
     const newRun = {
       id: runId,
@@ -31,7 +53,7 @@ export default defineEventHandler(async (event) => {
       inputTokens: meta.input_tokens || 0,
       outputTokens: meta.output_tokens || 0,
       cachedTokens: meta.cached_tokens || 0,
-      estimatedCostUsd: meta.estimated_cost_usd || 0,
+      estimatedCostUsd: parsedCost,
       summary: body.summary || {
         critical: 0,
         high: 0,
@@ -62,7 +84,6 @@ export default defineEventHandler(async (event) => {
 
     if (db) {
       try {
-        // Upsert repository
         await db.insert(schema.repositories).values({
           id: repoSlug,
           name: repoSlug.split('/').pop() || repoSlug,
@@ -70,7 +91,6 @@ export default defineEventHandler(async (event) => {
           defaultBranch: 'main',
         }).onConflictDoNothing();
 
-        // Insert audit run
         await db.insert(schema.auditRuns).values({
           id: newRun.id,
           repoId: newRun.repoId,
@@ -84,12 +104,11 @@ export default defineEventHandler(async (event) => {
           inputTokens: newRun.inputTokens,
           outputTokens: newRun.outputTokens,
           cachedTokens: newRun.cachedTokens,
-          estimatedCostUsd: String(newRun.estimatedCostUsd),
+          estimatedCostUsd: parsedCost !== null ? String(parsedCost) : null,
           summary: newRun.summary,
           metadata: newRun.metadata,
         });
 
-        // Insert findings
         for (const f of newRun.findings) {
           await db.insert(schema.findings).values({
             id: f.id,
@@ -112,7 +131,6 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // Always maintain in-memory representation for instant responsiveness
     if (!inMemoryDb.repositories.some((r) => r.id === repoSlug)) {
       inMemoryDb.repositories.push({
         id: repoSlug,
@@ -133,12 +151,13 @@ export default defineEventHandler(async (event) => {
   const verdictFilter = query.verdict as string | undefined;
 
   let runs = [...inMemoryDb.auditRuns];
+  let usingDemoData = !db;
 
   if (db) {
     try {
       const dbRuns = await db.select().from(schema.auditRuns).orderBy(desc(schema.auditRuns.createdAt)).limit(50);
       if (dbRuns && dbRuns.length > 0) {
-        // Map db runs
+        usingDemoData = false;
         const allFindings = await db.select().from(schema.findings);
         runs = dbRuns.map((r) => ({
           id: r.id,
@@ -153,7 +172,7 @@ export default defineEventHandler(async (event) => {
           inputTokens: r.inputTokens || 0,
           outputTokens: r.outputTokens || 0,
           cachedTokens: r.cachedTokens || 0,
-          estimatedCostUsd: r.estimatedCostUsd ? Number(r.estimatedCostUsd) : 0,
+          estimatedCostUsd: r.estimatedCostUsd !== null && r.estimatedCostUsd !== undefined ? Number(r.estimatedCostUsd) : null,
           summary: (r.summary as any) || { critical: 0, high: 0, medium: 0, low: 0, info: 0, total: 0 },
           metadata: (r.metadata as any) || {},
           createdAt: r.createdAt.toISOString(),
@@ -175,7 +194,8 @@ export default defineEventHandler(async (event) => {
           })),
         }));
       }
-    } catch (e) {
+    } catch {
+      usingDemoData = true;
       console.warn('DB select failed, reading from memory store');
     }
   }
@@ -187,8 +207,13 @@ export default defineEventHandler(async (event) => {
     runs = runs.filter((r) => r.verdict === verdictFilter.toUpperCase());
   }
 
+  const latestModel = runs.length > 0 ? runs[0].model || null : null;
+
   return {
     runs,
     repositories: inMemoryDb.repositories,
+    demoData: usingDemoData,
+    readOnly,
+    latestModel,
   };
 });
