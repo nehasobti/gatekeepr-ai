@@ -4,7 +4,7 @@
 
 Gatekeeper AI reviews only changed code in pull requests using a configurable Claude model (default: `claude-sonnet-5-5`, with prompt caching and structured JSON outputs) combined with static scanners (Semgrep, Bandit, Gitleaks, SonarQube). It applies team-configured thresholds and returns `PASS`, `FAIL`, or `ERROR` to block vulnerable code from reaching QA or production.
 
-[![CI](https://github.com/gatekeeper-ai/gatekeeper-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/gatekeeper-ai/gatekeeper-ai/actions)
+[![CI](https://github.com/nehasobti/gatekeepr-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/nehasobti/gatekeepr-ai/actions)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/release/python-3120/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -36,7 +36,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: gatekeeper-ai/gatekeeper-ai@v1
+      - uses: nehasobti/gatekeepr-ai@v1.0.0
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -55,7 +55,7 @@ Then require the **Gatekeeper AI** status check in your repository's Branch Prot
 
 ### 2. Bitbucket Pipelines
 
-Add the Gatekeeper Pipe to `bitbucket-pipelines.yml`:
+Build and push the Docker image from this repository to your own registry first (`docker build -t <your-registry>/gatekeeper-ai:local . && docker push <your-registry>/gatekeeper-ai:local`), then add the step to `bitbucket-pipelines.yml`:
 
 ```yaml
 pipelines:
@@ -66,7 +66,7 @@ pipelines:
           clone:
             depth: full
           script:
-            - pipe: docker://gatekeeper-ai/gatekeeper-ai-pipe:1.0.0
+            - pipe: docker://<your-registry>/gatekeeper-ai:local
               variables:
                 ANTHROPIC_API_KEY: $ANTHROPIC_API_KEY
                 BITBUCKET_ACCESS_TOKEN: $GK_BITBUCKET_TOKEN
@@ -109,10 +109,10 @@ Every run outputs to `gatekeeper-report/`:
 
 ## 💻 Local CLI Usage
 
-Install locally via `uv` or `pip`:
+> **Note:** This project is not published on PyPI (the `gatekeeper-ai` name on PyPI is an unrelated package). Install directly from this GitHub repository pinned to a tag or commit:
 
 ```bash
-uv pip install gatekeeper-ai
+pip install "git+https://github.com/nehasobti/gatekeepr-ai@v1.0.0"
 
 # Initialize starter configuration
 gatekeeper init

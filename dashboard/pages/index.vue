@@ -29,12 +29,21 @@
             Demo data
           </span>
           <span
+            v-if="demoData && latestModel"
+            class="hidden md:inline-flex items-center px-3 py-1.5 rounded-lg bg-[#161F30] border border-[#1F293D] text-xs text-slate-400 font-mono"
+          >
+            {{ latestModel }}
+          </span>
+          <span
             v-if="readOnly"
             class="px-2.5 py-1 text-xs font-semibold bg-slate-700/60 text-slate-300 border border-slate-600/60 rounded-lg"
           >
             Read-only
           </span>
-          <div class="hidden md:flex items-center px-3 py-1.5 rounded-lg bg-[#161F30] border border-[#1F293D] text-xs space-x-2">
+          <div
+            v-if="!demoData"
+            class="hidden md:flex items-center px-3 py-1.5 rounded-lg bg-[#161F30] border border-[#1F293D] text-xs space-x-2"
+          >
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
             <span class="text-slate-300">Engine Active</span>
             <template v-if="latestModel">

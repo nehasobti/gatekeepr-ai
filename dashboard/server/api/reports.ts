@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { inMemoryDb } from '../db/memory';
 import { getDb, schema } from '../db';
 import { desc } from 'drizzle-orm';
@@ -11,6 +12,15 @@ function isReadOnlyMode(): boolean {
   );
 }
 
+function tokensMatch(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) {
+    return false;
+  }
+  return timingSafeEqual(a, b);
+}
+
 export default defineEventHandler(async (event) => {
   const method = getMethod(event);
   const db = getDb();
@@ -21,6 +31,23 @@ export default defineEventHandler(async (event) => {
       throw createError({
         statusCode: 403,
         statusMessage: 'Dashboard is in read-only mode; report ingestion is disabled.',
+      });
+    }
+
+    const expectedToken = (process.env.GK_PUBLISH_TOKEN || '').trim();
+    if (!expectedToken) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'Report ingestion is disabled because GK_PUBLISH_TOKEN is not set.',
+      });
+    }
+
+    const authHeader = getHeader(event, 'authorization') || '';
+    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (!bearerMatch || !tokensMatch(bearerMatch[1].trim(), expectedToken)) {
+      throw createError({
+        statusCode: 401,
+        statusMessage: 'Unauthorized: missing or invalid bearer token.',
       });
     }
 

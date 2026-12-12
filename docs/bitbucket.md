@@ -20,7 +20,7 @@ This guide explains how to configure Gatekeeper AI in Bitbucket Cloud pipelines 
 
 ## 2. Pipeline Configuration
 
-Add the Gatekeeper Pipe into `bitbucket-pipelines.yml`:
+Build and push the pipe image from this repository to your own registry first (`docker build -t <your-registry>/gatekeeper-ai:local . && docker push <your-registry>/gatekeeper-ai:local`), then add the step to `bitbucket-pipelines.yml`:
 
 ```yaml
 pipelines:
@@ -31,7 +31,7 @@ pipelines:
           clone:
             depth: full
           script:
-            - pipe: docker://ghcr.io/tychon/gatekeeper-ai-pipe:1.0.0
+            - pipe: docker://<your-registry>/gatekeeper-ai:local
               variables:
                 ANTHROPIC_API_KEY: $ANTHROPIC_API_KEY
                 BITBUCKET_ACCESS_TOKEN: $BITBUCKET_ACCESS_TOKEN

@@ -38,13 +38,9 @@ jobs:
       - name: Build Wheel and Source Distribution
         run: uv build
 
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          password: ${{ secrets.PYPI_API_TOKEN }}
-        if: env.PYPI_API_TOKEN != ''
-        env:
-          PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+      # PyPI publishing is intentionally disabled: the `gatekeeper-ai` package name on
+      # PyPI belongs to an unrelated project, not this repository. Install directly
+      # from GitHub instead: pip install "git+https://github.com/nehasobti/gatekeepr-ai@<ref>".
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3

@@ -14,7 +14,7 @@ Built with **Nuxt / Vue 3**, **Tailwind CSS**, **Drizzle ORM**, **Neon PostgreSQ
 - **Interactive PR Audit History**: Filter runs by repository or verdict (`PASS`, `FAIL`), view execution time, and click **Inspect** to open the detail drawer.
 - **Finding Inspection Drawer**: Displays file coordinates, CWE tags, scanner source (Claude, Semgrep, Gitleaks, Bandit), explanations, and suggested remediations.
 - **Demo Data & Read-Only Modes**: Displays a **Demo data** badge whenever running without `DATABASE_URL`. Setting `GK_DASHBOARD_READ_ONLY=true` disables `POST /api/reports` and hides sign-in for public read-only deployments.
-- **Direct CLI Ingestion**: `gatekeeper audit --publish-url https://dashboard-domain/api/reports --publish-token <token>` posts audit payloads directly into the database (when read-only mode is disabled).
+- **Direct CLI Ingestion**: `gatekeeper audit --publish-url https://dashboard-domain/api/reports --publish-token <token>` sends `Authorization: Bearer <token>`, which `POST /api/reports` verifies against `GK_PUBLISH_TOKEN` using a constant-time comparison (disabled with `403` when `GK_PUBLISH_TOKEN` is unset or when `GK_DASHBOARD_READ_ONLY=true`).
 
 ---
 
@@ -33,6 +33,9 @@ DATABASE_URL=postgresql://user:password@ep-sample-pooler.region.neon.tech/neondb
 
 # Better Auth Secret key
 BETTER_AUTH_SECRET=gatekeeper-super-secret-key-32chars-min
+
+# Required to enable POST /api/reports ingestion
+GK_PUBLISH_TOKEN=replace-with-a-long-random-secret
 
 # Optional: set to true for a public read-only demo deployment
 GK_DASHBOARD_READ_ONLY=false
@@ -55,5 +58,5 @@ npm run build
 ## API Endpoints
 
 - `GET /api/reports`: Lists audit runs with repository and findings details.
-- `POST /api/reports`: Ingests `report.json` output from the Gatekeeper AI CLI engine (returns `403` when `GK_DASHBOARD_READ_ONLY=true`).
+- `POST /api/reports`: Ingests `report.json` output from the Gatekeeper AI CLI engine. Requires `Authorization: Bearer <token>` matching `GK_PUBLISH_TOKEN` (returns `401` on missing/wrong token, `403` when `GK_PUBLISH_TOKEN` is unset or `GK_DASHBOARD_READ_ONLY=true`).
 - `GET /api/metrics`: Aggregates pass rates, top categories, and configured cost per repository.

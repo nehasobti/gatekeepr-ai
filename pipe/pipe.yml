@@ -1,6 +1,8 @@
 name: Gatekeeper AI Quality Gate
 description: AI-powered quality gate and pull request auditor for security, reliability, and code quality.
-image: ghcr.io/tychon/gatekeeper-ai-pipe:1.0.0
+# Build and push from the repository Dockerfile to your own registry first:
+#   docker build -t <your-registry>/gatekeeper-ai:local .
+image: <your-registry>/gatekeeper-ai:local
 variables:
   ANTHROPIC_API_KEY:
     type: string

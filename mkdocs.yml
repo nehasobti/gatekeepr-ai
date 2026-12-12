@@ -1,8 +1,8 @@
 site_name: Gatekeeper AI Documentation
 site_description: Automated AI Quality Gate for Pull Requests with Claude & Static Scanners
 site_author: Gatekeeper AI
-repo_url: https://github.com/gatekeeper-ai/gatekeeper-ai
-repo_name: gatekeeper-ai
+repo_url: https://github.com/nehasobti/gatekeepr-ai
+repo_name: nehasobti/gatekeepr-ai
 
 theme:
   name: material

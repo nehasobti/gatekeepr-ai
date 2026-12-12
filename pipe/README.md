@@ -8,7 +8,14 @@ The Gatekeeper AI Pipe reviews newly added and modified lines of code in your Bi
 
 ## Usage
 
-Add the pipe to your `bitbucket-pipelines.yml`:
+This image is not published to a public registry. Build and push it from the repository root first:
+
+```bash
+docker build -t <your-registry>/gatekeeper-ai:local .
+docker push <your-registry>/gatekeeper-ai:local
+```
+
+Then add the pipe to your `bitbucket-pipelines.yml`:
 
 ```yaml
 pipelines:
@@ -19,7 +26,7 @@ pipelines:
           clone:
             depth: full
           script:
-            - pipe: docker://ghcr.io/tychon/gatekeeper-ai-pipe:1.0.0
+            - pipe: docker://<your-registry>/gatekeeper-ai:local
               variables:
                 ANTHROPIC_API_KEY: $ANTHROPIC_API_KEY
                 BITBUCKET_ACCESS_TOKEN: $BITBUCKET_ACCESS_TOKEN

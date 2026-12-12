@@ -27,7 +27,7 @@ jobs:
       - name: Install Gatekeeper AI and Python scanners (Semgrep, Bandit)
         run: |
           python -m pip install --upgrade pip
-          pip install gatekeeper-ai semgrep bandit
+          pip install "git+https://github.com/nehasobti/gatekeepr-ai@v1.0.0" semgrep bandit
 
       - name: Install Gitleaks
         run: |
