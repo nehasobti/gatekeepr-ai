@@ -190,7 +190,7 @@ def run_evaluation(
     scanner_statuses = build_scanner_statuses(audit_results)
     incomplete = summary.errored_cases > 0
     incomplete_banner = format_incomplete_banner(summary.errored_cases) if incomplete else None
-    model_id = "mock" if is_mock else (observed_model_id or base_cfg.model.name)
+    model_id = observed_model_id or ("mock" if is_mock else base_cfg.model.name)
     timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     return EvalReport(

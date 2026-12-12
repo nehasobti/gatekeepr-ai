@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import anthropic
+import httpx2
 import jinja2
 from anthropic.types import Message
 from tenacity import (
@@ -19,7 +20,7 @@ from tenacity import (
     wait_exponential,
 )
 
-from gatekeeper.config import GatekeeperConfig
+from gatekeeper.config import GatekeeperConfig, ModelPricingConfig
 from gatekeeper.models import (
     Category,
     Confidence,
@@ -168,19 +169,21 @@ class TokenUsageTracker:
     def total_cached(self) -> int:
         return self.cached_read_tokens + self.cached_creation_tokens
 
-    def calculate_cost_usd(self) -> float:
-        # Standard Claude 3.5 / 3.7 Sonnet pricing
-        base_input_rate = 3.00 / 1_000_000
-        cache_read_rate = 0.30 / 1_000_000
-        cache_write_rate = 3.75 / 1_000_000
-        output_rate = 15.00 / 1_000_000
+    def calculate_cost_usd(self, pricing: ModelPricingConfig | None = None) -> float | None:
+        """Compute estimated USD cost using configured per-million-token rates.
 
-        uncached_input = max(0, self.input_tokens - self.cached_read_tokens)
+        Anthropic's usage.input_tokens reports only non-cached input tokens (it
+        already excludes cache_read_input_tokens and cache_creation_input_tokens),
+        so each token bucket is billed directly at its configured rate.
+        """
+        if pricing is None:
+            return None
+
         cost = (
-            (uncached_input * base_input_rate)
-            + (self.cached_read_tokens * cache_read_rate)
-            + (self.cached_creation_tokens * cache_write_rate)
-            + (self.output_tokens * output_rate)
+            (self.input_tokens * (pricing.input_per_mtok / 1_000_000))
+            + (self.cached_read_tokens * (pricing.cache_read_per_mtok / 1_000_000))
+            + (self.cached_creation_tokens * (pricing.cache_write_per_mtok / 1_000_000))
+            + (self.output_tokens * (pricing.output_per_mtok / 1_000_000))
         )
         return round(cost, 4)
 
@@ -188,14 +191,23 @@ class TokenUsageTracker:
 class LLMClient:
     """Claude LLM client handling prompt rendering, tool calls, and caching."""
 
-    def __init__(self, config: GatekeeperConfig, api_key: str | None = None) -> None:
+    def __init__(
+        self,
+        config: GatekeeperConfig,
+        api_key: str | None = None,
+        http_client: httpx2.Client | None = None,
+    ) -> None:
         self.config = config
         self.api_key = api_key or os.environ.get("ANTHROPIC_API_KEY")
         if not self.api_key:
             raise ValueError("ANTHROPIC_API_KEY environment variable is not set")
 
-        self.client = anthropic.Anthropic(api_key=self.api_key)
+        if http_client is not None:
+            self.client = anthropic.Anthropic(api_key=self.api_key, http_client=http_client)
+        else:
+            self.client = anthropic.Anthropic(api_key=self.api_key)
         self.tracker = TokenUsageTracker()
+        self.actual_model_id: str | None = None
         self.prompts_dir = Path(__file__).parent / "prompts"
         self.jinja_env = jinja2.Environment(
             loader=jinja2.FileSystemLoader(str(self.prompts_dir)),
@@ -211,6 +223,25 @@ class LLMClient:
                 custom_rules=self.config.review.custom_rules,
             )
         )
+
+    def _build_create_kwargs(
+        self,
+        system_blocks: list[Any],
+        messages_payload: list[Any],
+        tools_payload: list[Any],
+        tool_choice_payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {
+            "model": self.config.model.name,
+            "max_tokens": self.config.model.max_output_tokens,
+            "system": system_blocks,
+            "messages": messages_payload,
+            "tools": tools_payload,
+            "tool_choice": tool_choice_payload,
+        }
+        if self.config.model.temperature is not None:
+            kwargs["extra_body"] = {"temperature": self.config.model.temperature}
+        return kwargs
 
     @retry(
         reraise=True,
@@ -240,15 +271,23 @@ class LLMClient:
         tools_payload: list[Any] = [SUBMIT_FINDINGS_TOOL]
         tool_choice_payload: dict[str, Any] = {"type": "tool", "name": "submit_findings"}
 
-        response = self.client.messages.create(  # type: ignore[call-overload]
-            model=self.config.model.name,
-            max_tokens=self.config.model.max_output_tokens,
-            system=system_blocks,
-            messages=messages_payload,
-            tools=tools_payload,
-            tool_choice=tool_choice_payload,
+        create_kwargs = self._build_create_kwargs(
+            system_blocks=system_blocks,
+            messages_payload=messages_payload,
+            tools_payload=tools_payload,
+            tool_choice_payload=tool_choice_payload,
         )
+        try:
+            response = self.client.messages.create(**create_kwargs)
+        except anthropic.NotFoundError as exc:
+            raise RuntimeError(
+                f"Anthropic model '{self.config.model.name}' was not found (API 404). "
+                "Update model.name in gatekeeper.yml or check your Anthropic account access."
+            ) from exc
+
         if isinstance(response, Message):
+            if response.model:
+                self.actual_model_id = response.model
             return response
         raise RuntimeError(f"Unexpected response type from Claude: {type(response)}")
 
@@ -340,15 +379,16 @@ class LLMClient:
         tools_payload: list[Any] = [SUBMIT_TRIAGE_TOOL]
         tool_choice_payload: dict[str, Any] = {"type": "tool", "name": "submit_triage"}
 
+        create_kwargs = self._build_create_kwargs(
+            system_blocks=system_blocks,
+            messages_payload=messages_payload,
+            tools_payload=tools_payload,
+            tool_choice_payload=tool_choice_payload,
+        )
         try:
-            response = self.client.messages.create(  # type: ignore[call-overload]
-                model=self.config.model.name,
-                max_tokens=self.config.model.max_output_tokens,
-                system=system_blocks,
-                messages=messages_payload,
-                tools=tools_payload,
-                tool_choice=tool_choice_payload,
-            )
+            response = self.client.messages.create(**create_kwargs)
+            if isinstance(response, Message) and response.model:
+                self.actual_model_id = response.model
             cache_read = getattr(response.usage, "cache_read_input_tokens", 0) or 0
             cache_write = getattr(response.usage, "cache_creation_input_tokens", 0) or 0
             self.tracker.add(
@@ -372,6 +412,11 @@ class LLMClient:
                                 valid_ids.add(str(v.get("finding_id")))
 
             return [f for f in findings if f.id in valid_ids]
+        except anthropic.NotFoundError as exc:
+            raise RuntimeError(
+                f"Anthropic model '{self.config.model.name}' was not found (API 404). "
+                "Update model.name in gatekeeper.yml or check your Anthropic account access."
+            ) from exc
         except Exception as e:
             logger.warning(f"LLM triage failed: {e}. Retaining original findings.")
             return findings

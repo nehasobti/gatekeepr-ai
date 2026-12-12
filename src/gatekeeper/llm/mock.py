@@ -21,6 +21,7 @@ class MockLLMClient:
     def __init__(self, config: GatekeeperConfig, _api_key: str | None = None) -> None:
         self.config = config
         self.tracker = TokenUsageTracker()
+        self.actual_model_id: str | None = "mock"
 
     def review_chunk(
         self,

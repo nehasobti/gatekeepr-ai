@@ -9,12 +9,25 @@ from rich.panel import Panel
 from rich.table import Table
 
 from gatekeeper.eval.scoring import EvalReport
+from gatekeeper.models import COST_ESTIMATED_LABEL, COST_NOT_CONFIGURED_LABEL
 
 MOCK_RUN_BANNER = "MOCK RUN - not a measurement"
 
 
 def _fmt_pct(rate: float) -> str:
     return f"{rate * 100:.1f}%"
+
+
+def _fmt_case_cost(cost: float | None) -> str:
+    if cost is None:
+        return COST_NOT_CONFIGURED_LABEL
+    return f"${cost:.4f}"
+
+
+def _fmt_summary_cost(cost: float | None) -> str:
+    if cost is None:
+        return COST_NOT_CONFIGURED_LABEL
+    return f"${cost:.4f} ({COST_ESTIMATED_LABEL})"
 
 
 def _active_banners(report: EvalReport) -> list[str]:
@@ -83,7 +96,7 @@ def print_eval_table(report: EvalReport, console: Console | None = None) -> None
             f"[{outcome_style}]{c.outcome}[/{outcome_style}]",
             str(c.findings_count),
             f"{c.input_tokens}/{c.output_tokens}",
-            f"${c.estimated_cost_usd:.4f}",
+            _fmt_case_cost(c.estimated_cost_usd),
             f"{c.duration_seconds:.2f}",
         )
 
@@ -100,7 +113,7 @@ def print_eval_table(report: EvalReport, console: Console | None = None) -> None
         f"Errored Cases: [bold]{s.errored_cases}[/bold] (excluded from rates; {s.evaluated_cases}/{s.total_cases} evaluated)",
         (
             f"Tokens (in/out/cached): {s.total_input_tokens}/{s.total_output_tokens}/{s.total_cached_tokens}"
-            f" | Cost: ${s.total_cost_usd:.4f}"
+            f" | Cost: {_fmt_summary_cost(s.total_cost_usd)}"
             f" | Avg: {s.avg_seconds_per_case:.2f}s/case ({s.total_duration_seconds:.2f}s total)"
         ),
         f"Scanners: {scanner_summary}",
@@ -150,7 +163,7 @@ def render_eval_markdown(report: EvalReport) -> str:
             f"| Verdict Accuracy | {_fmt_pct(s.verdict_accuracy)} | {s.verdict_correct_count}/{s.evaluated_cases} evaluated cases |",
             f"| Errored Cases | {s.errored_cases} | Excluded from rates ({s.evaluated_cases}/{s.total_cases} evaluated) |",
             f"| Tokens (in / out / cached) | {s.total_input_tokens} / {s.total_output_tokens} / {s.total_cached_tokens} | Total across all cases |",
-            f"| Estimated Cost (USD) | ${s.total_cost_usd:.4f} | Total across all cases |",
+            f"| Estimated Cost (USD) | {_fmt_summary_cost(s.total_cost_usd)} | {s.cost_label} |",
             f"| Speed | {s.avg_seconds_per_case:.2f}s/case | {s.total_duration_seconds:.2f}s total |",
             "",
             "## Scanners",
@@ -179,7 +192,7 @@ def render_eval_markdown(report: EvalReport) -> str:
         lines.append(
             f"| `{c.case_id}` | {c.group.value} | {c.language} | {c.expected_verdict.value} "
             f"| {c.actual_verdict.value} | **{c.outcome}** | {c.findings_count} "
-            f"| {c.input_tokens}/{c.output_tokens} | ${c.estimated_cost_usd:.4f} | {c.duration_seconds:.2f} |"
+            f"| {c.input_tokens}/{c.output_tokens} | {_fmt_case_cost(c.estimated_cost_usd)} | {c.duration_seconds:.2f} |"
         )
 
     lines.append("")

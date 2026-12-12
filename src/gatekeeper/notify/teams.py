@@ -85,7 +85,7 @@ def send_teams_notification(
                     "title": "Severity",
                     "value": f"Critical: {result.summary.critical} | High: {result.summary.high} | Medium: {result.summary.medium}",
                 },
-                {"title": "Cost", "value": f"${meta.estimated_cost_usd:.4f}"},
+                {"title": "Cost", "value": meta.formatted_cost},
                 {"title": "Model", "value": meta.model},
             ],
         },

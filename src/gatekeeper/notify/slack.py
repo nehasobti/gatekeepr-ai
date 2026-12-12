@@ -70,7 +70,7 @@ def send_slack_notification(
                 },
                 {
                     "type": "mrkdwn",
-                    "text": f"*Cost / Tokens:*\n${meta.estimated_cost_usd:.4f} ({meta.input_tokens + meta.output_tokens} tok)",
+                    "text": f"*Cost / Tokens:*\n{meta.formatted_cost} ({meta.input_tokens + meta.output_tokens} tok)",
                 },
             ],
         },

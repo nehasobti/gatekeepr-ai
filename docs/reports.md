@@ -66,14 +66,15 @@ The complete `AuditResult` serialized into machine-readable JSON:
   "metadata": {
     "tool_version": "0.1.0",
     "prompt_version": "1.0.0",
-    "model": "claude-sonnet-latest",
+    "model": "claude-sonnet-5-5",
     "config_hash": "a1b2c3d4e5f67890",
     "pr_id": "42",
     "duration_seconds": 3.82,
     "input_tokens": 1250,
     "output_tokens": 340,
     "cached_tokens": 800,
-    "estimated_cost_usd": 0.0062
+    "estimated_cost_usd": null,
+    "cost_label": "not configured"
   }
 }
 ```

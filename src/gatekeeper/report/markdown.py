@@ -77,7 +77,7 @@ def generate_markdown_content(result: AuditResult) -> str:
             "### Run Details",
             f"- **Model**: `{meta.model}` | **Prompt Version**: `{meta.prompt_version}`",
             f"- **Tokens**: In `{meta.input_tokens}` | Out `{meta.output_tokens}` | Cached `{meta.cached_tokens}`",
-            f"- **Estimated Cost**: `${meta.estimated_cost_usd:.4f}` | **Duration**: `{meta.duration_seconds:.2f}s`",
+            f"- **Estimated Cost**: `{meta.formatted_cost}` | **Duration**: `{meta.duration_seconds:.2f}s`",
             "",
         ]
     )

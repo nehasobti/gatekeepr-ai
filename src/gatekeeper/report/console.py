@@ -73,9 +73,10 @@ def print_console_report(result: AuditResult) -> None:
     # Meta
     meta = result.metadata
     meta_info = (
+        f"Model: {meta.model} | "
         f"Duration: {meta.duration_seconds:.2f}s | "
         f"Tokens (in/out/cached): {meta.input_tokens}/{meta.output_tokens}/{meta.cached_tokens} | "
-        f"Cost: ${meta.estimated_cost_usd:.4f}"
+        f"Cost: {meta.formatted_cost}"
     )
     if meta.skipped_files:
         meta_info += f" | Skipped files: {len(meta.skipped_files)}"

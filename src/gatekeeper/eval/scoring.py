@@ -7,7 +7,13 @@ from pydantic import BaseModel, Field
 from gatekeeper.config import GateConfig
 from gatekeeper.engine.rules import evaluate_gate
 from gatekeeper.eval.schema import CaseGroup, EvalCaseSpec, ExpectedFindingSpec
-from gatekeeper.models import AuditResult, Finding, Verdict
+from gatekeeper.models import (
+    COST_ESTIMATED_LABEL,
+    COST_NOT_CONFIGURED_LABEL,
+    AuditResult,
+    Finding,
+    Verdict,
+)
 
 KNOWN_SCANNERS: tuple[str, ...] = ("semgrep", "bandit", "gitleaks", "sonarqube")
 
@@ -163,7 +169,8 @@ class CaseScore(BaseModel):
     input_tokens: int = 0
     output_tokens: int = 0
     cached_tokens: int = 0
-    estimated_cost_usd: float = 0.0
+    estimated_cost_usd: float | None = None
+    cost_label: str = COST_NOT_CONFIGURED_LABEL
     duration_seconds: float = 0.0
     error_message: str | None = None
 
@@ -188,7 +195,8 @@ class EvalSummaryMetrics(BaseModel):
     total_input_tokens: int = 0
     total_output_tokens: int = 0
     total_cached_tokens: int = 0
-    total_cost_usd: float = 0.0
+    total_cost_usd: float | None = None
+    cost_label: str = COST_NOT_CONFIGURED_LABEL
     total_duration_seconds: float = 0.0
     avg_seconds_per_case: float = 0.0
 
@@ -269,6 +277,7 @@ def score_case(
         output_tokens=meta.output_tokens,
         cached_tokens=meta.cached_tokens,
         estimated_cost_usd=meta.estimated_cost_usd,
+        cost_label=meta.cost_label,
         duration_seconds=meta.duration_seconds,
         error_message=result.error_message,
     )
@@ -292,7 +301,9 @@ def aggregate_scores(scores: list[CaseScore]) -> EvalSummaryMetrics:
     total_in = sum(s.input_tokens for s in scores)
     total_out = sum(s.output_tokens for s in scores)
     total_cached = sum(s.cached_tokens for s in scores)
-    total_cost = round(sum(s.estimated_cost_usd for s in scores), 4)
+    priced_costs = [s.estimated_cost_usd for s in scores if s.estimated_cost_usd is not None]
+    total_cost: float | None = round(sum(priced_costs), 4) if priced_costs else None
+    cost_label = COST_ESTIMATED_LABEL if total_cost is not None else COST_NOT_CONFIGURED_LABEL
     total_dur = round(sum(s.duration_seconds for s in scores), 3)
 
     return EvalSummaryMetrics(
@@ -314,6 +325,7 @@ def aggregate_scores(scores: list[CaseScore]) -> EvalSummaryMetrics:
         total_output_tokens=total_out,
         total_cached_tokens=total_cached,
         total_cost_usd=total_cost,
+        cost_label=cost_label,
         total_duration_seconds=total_dur,
         avg_seconds_per_case=round(total_dur / total, 3) if total else 0.0,
     )

@@ -16,7 +16,9 @@ from gatekeeper.models import Confidence
 def test_default_config_instantiation() -> None:
     config = GatekeeperConfig()
     assert config.version == 1
-    assert config.model.name == "claude-sonnet-latest"
+    assert config.model.name == "claude-sonnet-5-5"
+    assert config.model.temperature is None
+    assert config.model.pricing is None
     assert "security" in config.review.passes
     assert "quality" in config.review.passes
     assert config.gate.fail_on.critical == 1

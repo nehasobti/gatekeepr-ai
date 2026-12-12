@@ -12,11 +12,19 @@ from pydantic import BaseModel, ConfigDict, Field
 from gatekeeper.models import Confidence
 
 
+class ModelPricingConfig(BaseModel):
+    input_per_mtok: float = Field(ge=0.0, description="USD per 1M uncached input tokens")
+    output_per_mtok: float = Field(ge=0.0, description="USD per 1M output tokens")
+    cache_read_per_mtok: float = Field(ge=0.0, description="USD per 1M cache read tokens")
+    cache_write_per_mtok: float = Field(ge=0.0, description="USD per 1M cache write tokens")
+
+
 class ModelConfig(BaseModel):
     provider: str = "anthropic"
-    name: str = "claude-sonnet-latest"
+    name: str = "claude-sonnet-5-5"
     max_output_tokens: int = 4096
-    temperature: float = 0.0
+    temperature: float | None = None
+    pricing: ModelPricingConfig | None = None
 
 
 class ReviewConfig(BaseModel):
@@ -156,9 +164,14 @@ version: 1
 
 model:
   provider: anthropic
-  name: claude-sonnet-latest
+  name: claude-sonnet-5-5
   max_output_tokens: 4096
-  temperature: 0.0
+  # temperature: 0.0  # Optional; omitted from API requests unless explicitly set
+  # pricing:          # Optional; copy current USD per 1M token rates from https://www.anthropic.com/pricing
+  #   input_per_mtok: <input_rate>
+  #   output_per_mtok: <output_rate>
+  #   cache_read_per_mtok: <cache_read_rate>
+  #   cache_write_per_mtok: <cache_write_rate>
 
 review:
   passes: [security, quality]

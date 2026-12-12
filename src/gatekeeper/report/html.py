@@ -221,7 +221,7 @@ def generate_html_content(result: AuditResult) -> str:
             Prompt v<code>{html.escape(meta.prompt_version)}</code> |
             Duration: {meta.duration_seconds:.2f}s |
             Tokens (In: {meta.input_tokens}, Out: {meta.output_tokens}, Cached: {meta.cached_tokens}) |
-            Estimated Cost: ${meta.estimated_cost_usd:.4f}
+            Estimated Cost: {html.escape(meta.formatted_cost)}
         </footer>
     </div>
 

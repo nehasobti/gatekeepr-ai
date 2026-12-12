@@ -394,10 +394,11 @@ def run_audit(
 
     duration = time.monotonic() - start_monotonic
     tracker = llm.tracker
+    actual_model = llm.actual_model_id or config.model.name
     meta = AuditMetadata(
         tool_version=__version__,
         prompt_version=PROMPT_VERSION,
-        model=config.model.name,
+        model=actual_model,
         config_hash=config.compute_hash(),
         pr_id=context.pr_id,
         commit_sha=context.commit_sha,
@@ -408,7 +409,7 @@ def run_audit(
         input_tokens=tracker.input_tokens,
         output_tokens=tracker.output_tokens,
         cached_tokens=tracker.total_cached,
-        estimated_cost_usd=tracker.calculate_cost_usd(),
+        estimated_cost_usd=tracker.calculate_cost_usd(config.model.pricing),
         skipped_files=diff_res.skipped_files,
         dropped_findings_count=len(dropped_suppressed),
         extra={

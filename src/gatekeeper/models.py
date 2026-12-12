@@ -7,7 +7,10 @@ import re
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+COST_ESTIMATED_LABEL = "estimated at configured rates"
+COST_NOT_CONFIGURED_LABEL = "not configured"
 
 
 class Severity(StrEnum):
@@ -214,7 +217,7 @@ class AuditSummary(BaseModel):
 class AuditMetadata(BaseModel):
     tool_version: str = "1.0.0"
     prompt_version: str = "1.0.0"
-    model: str = "claude-sonnet-latest"
+    model: str = "claude-sonnet-5-5"
     config_hash: str = ""
     pr_id: str | None = None
     commit_sha: str | None = None
@@ -225,10 +228,26 @@ class AuditMetadata(BaseModel):
     input_tokens: int = 0
     output_tokens: int = 0
     cached_tokens: int = 0
-    estimated_cost_usd: float = 0.0
+    estimated_cost_usd: float | None = None
+    cost_label: str = COST_NOT_CONFIGURED_LABEL
     skipped_files: list[str] = Field(default_factory=list)
     dropped_findings_count: int = 0
     extra: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def sync_cost_label(self) -> AuditMetadata:
+        self.cost_label = (
+            COST_NOT_CONFIGURED_LABEL
+            if self.estimated_cost_usd is None
+            else COST_ESTIMATED_LABEL
+        )
+        return self
+
+    @property
+    def formatted_cost(self) -> str:
+        if self.estimated_cost_usd is None:
+            return COST_NOT_CONFIGURED_LABEL
+        return f"${self.estimated_cost_usd:.4f} ({COST_ESTIMATED_LABEL})"
 
 
 class AuditResult(BaseModel):
