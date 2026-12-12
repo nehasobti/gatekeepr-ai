@@ -1,5 +1,17 @@
 """Evaluation harness for measuring Gatekeeper AI detection and gate accuracy."""
 
+from gatekeeper.eval.baseline import (
+    BaselineGateResult,
+    EvalBaselineSpec,
+    ReviewBaselineSpec,
+    ThresholdCheck,
+    TriageBaselineSpec,
+    evaluate_review_baseline,
+    evaluate_triage_baseline,
+    load_baseline,
+    print_baseline_gate_result,
+    render_baseline_gate_markdown,
+)
 from gatekeeper.eval.report import (
     MOCK_RUN_BANNER,
     print_eval_table,
@@ -34,8 +46,10 @@ from gatekeeper.eval.scoring import (
 
 __all__ = [
     "MOCK_RUN_BANNER",
+    "BaselineGateResult",
     "CaseGroup",
     "CaseScore",
+    "EvalBaselineSpec",
     "EvalCase",
     "EvalCaseSpec",
     "EvalFatalAPIError",
@@ -43,16 +57,24 @@ __all__ = [
     "EvalReport",
     "EvalSummaryMetrics",
     "ExpectedFindingSpec",
+    "ReviewBaselineSpec",
     "ScannerStatus",
+    "ThresholdCheck",
+    "TriageBaselineSpec",
     "aggregate_scores",
     "build_scanner_statuses",
+    "evaluate_review_baseline",
+    "evaluate_triage_baseline",
     "format_incomplete_banner",
+    "load_baseline",
     "load_case_spec",
     "load_eval_cases",
     "matches_expected_finding",
     "materialize_patch_files",
     "normalize_cwe",
+    "print_baseline_gate_result",
     "print_eval_table",
+    "render_baseline_gate_markdown",
     "run_evaluation",
     "score_case",
     "write_eval_reports",

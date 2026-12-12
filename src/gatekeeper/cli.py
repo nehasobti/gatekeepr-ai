@@ -19,8 +19,14 @@ from gatekeeper.config import (
 )
 from gatekeeper.engine.audit import run_audit
 from gatekeeper.eval import (
+    EvalBaselineSpec,
     EvalFatalAPIError,
+    evaluate_review_baseline,
+    evaluate_triage_baseline,
+    load_baseline,
+    print_baseline_gate_result,
     print_eval_table,
+    render_baseline_gate_markdown,
     run_evaluation,
     write_eval_reports,
 )
@@ -271,14 +277,33 @@ def evaluate(
     config: Annotated[
         Path | None, typer.Option("--config", "-c", help="Optional path to gatekeeper.yml")
     ] = None,
+    baseline: Annotated[
+        Path | None,
+        typer.Option("--baseline", help="Optional baseline YAML file for regression gating"),
+    ] = None,
 ) -> None:
     """Run the Gatekeeper evaluation suite (review or triage) and output scored reports."""
+    if baseline is not None and llm == "mock":
+        console.print(
+            "[bold red]Refused:[/bold red] --baseline cannot be used with --llm mock "
+            "because a mock run is not a real measurement."
+        )
+        raise typer.Exit(code=2)
+
     if llm == "anthropic" and not os.environ.get("ANTHROPIC_API_KEY"):
         console.print(
             "[bold red]Missing ANTHROPIC_API_KEY:[/bold red] "
             "set ANTHROPIC_API_KEY in your environment before running --llm anthropic."
         )
         raise typer.Exit(code=2)
+
+    baseline_spec: EvalBaselineSpec | None = None
+    if baseline is not None:
+        try:
+            baseline_spec = load_baseline(baseline)
+        except Exception as e:
+            console.print(f"[bold red]Baseline Error:[/bold red] {e}")
+            raise typer.Exit(code=2) from None
 
     try:
         cfg = load_config(config) if config is not None else load_config(None)
@@ -303,7 +328,21 @@ def evaluate(
         console.print(f"[dim]Wrote evaluation reports to {json_path} and {md_path}[/dim]")
 
         if triage_report.incomplete:
+            if baseline_spec is not None:
+                console.print(
+                    "[bold yellow]Regression gate was not evaluated because the run is incomplete.[/bold yellow]"
+                )
             raise typer.Exit(code=1)
+
+        if baseline_spec is not None and baseline is not None:
+            gate_result = evaluate_triage_baseline(
+                triage_report, baseline_spec.triage, str(baseline)
+            )
+            print_baseline_gate_result(gate_result, console=console)
+            with md_path.open("a", encoding="utf-8") as fh:
+                fh.write(render_baseline_gate_markdown(gate_result))
+            if not gate_result.passed:
+                raise typer.Exit(code=3)
         return
 
     try:
@@ -320,7 +359,19 @@ def evaluate(
     console.print(f"[dim]Wrote evaluation reports to {json_path} and {md_path}[/dim]")
 
     if report.incomplete:
+        if baseline_spec is not None:
+            console.print(
+                "[bold yellow]Regression gate was not evaluated because the run is incomplete.[/bold yellow]"
+            )
         raise typer.Exit(code=1)
+
+    if baseline_spec is not None and baseline is not None:
+        gate_result = evaluate_review_baseline(report, baseline_spec.review, str(baseline))
+        print_baseline_gate_result(gate_result, console=console)
+        with md_path.open("a", encoding="utf-8") as fh:
+            fh.write(render_baseline_gate_markdown(gate_result))
+        if not gate_result.passed:
+            raise typer.Exit(code=3)
 
 
 @app.command()

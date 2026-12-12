@@ -1,7 +1,9 @@
 name: Evaluation (real model)
 
-# Runs the evaluation suites against the real Claude model. Started by hand only,
-# because every run spends API credit.
+# Runs the evaluation suites against the real Claude model with the regression gate.
+# Can be started manually (triage, review, or both) and runs automatically on
+# same-repository pull requests that touch prompts, LLM client, config, or evals.
+# Fork pull requests never run this workflow or receive ANTHROPIC_API_KEY.
 
 on:
   workflow_dispatch:
@@ -9,14 +11,28 @@ on:
       suite:
         description: "Which suite to run"
         type: choice
-        options: [triage, review]
+        options: [triage, review, both]
         default: triage
+  pull_request:
+    paths:
+      - "src/gatekeeper/llm/prompts/**"
+      - "src/gatekeeper/llm/client.py"
+      - "src/gatekeeper/config.py"
+      - "gatekeeper.yml"
+      - "evals/**"
 
 permissions:
   contents: read
 
+concurrency:
+  group: evaluation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   evaluate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -31,15 +47,25 @@ jobs:
       - name: Install dependencies (includes Semgrep and Bandit)
         run: uv sync --all-extras --dev
 
-      - name: Run the evaluation
+      - name: Run the evaluation with regression gate
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           COLUMNS: "200"
         run: |
-          if [ "${{ inputs.suite }}" = "triage" ]; then
-            uv run gatekeeper eval --suite triage --cases evals/triage-cases --llm anthropic
+          SUITE="${{ inputs.suite }}"
+          if [ "${{ github.event_name }}" = "pull_request" ] || [ "$SUITE" = "both" ]; then
+            status=0
+            uv run gatekeeper eval --suite triage --cases evals/triage-cases --llm anthropic --baseline evals/baseline.yml || status=$?
+            review_status=0
+            uv run gatekeeper eval --cases evals/cases --llm anthropic --baseline evals/baseline.yml || review_status=$?
+            if [ "$status" -ne 0 ]; then
+              exit "$status"
+            fi
+            exit "$review_status"
+          elif [ "$SUITE" = "triage" ]; then
+            uv run gatekeeper eval --suite triage --cases evals/triage-cases --llm anthropic --baseline evals/baseline.yml
           else
-            uv run gatekeeper eval --cases evals/cases --llm anthropic
+            uv run gatekeeper eval --cases evals/cases --llm anthropic --baseline evals/baseline.yml
           fi
 
       - name: Show the results on the run page

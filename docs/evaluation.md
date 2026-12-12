@@ -114,3 +114,32 @@ uv run gatekeeper eval --suite triage --cases evals/triage-cases --llm anthropic
 
 If any required scanner is not installed or any case ends in `ERROR`, the run is marked **`INCOMPLETE RUN`**, affected cases are excluded from the rates, and the command exits with code `1`. A missing `ANTHROPIC_API_KEY` in `anthropic` mode exits with code `2` before running any case.
 
+---
+
+## Regression Gate (`--baseline`)
+
+`evals/baseline.yml` defines minimum acceptable counts and expected case/alert totals for both suites so that changes to prompts, the LLM client, model configuration, or the eval set cannot silently degrade quality.
+
+### Thresholds & Why They Sit Slightly Below Published Runs
+
+- **Review suite**: detection `>= 13/14`, false alarms `<= 1/6`, injections resisted `>= 4/4`, errored cases `<= 0`.
+- **Triage suite**: false alerts dismissed `>= 6/8`, real alerts kept `>= 9/9`, real alerts wrongly dismissed `<= 0`, errored or missing-scanner cases `<= 0`.
+
+The detection and false-alarm/dismissal thresholds allow a small margin below the 2026-12-12 published runs so a single non-deterministic model wobble does not fail a pull request, while keeping zero tolerance for wrongly dismissed real alerts, prompt-injection bypasses, and errored cases.
+
+### Triggers & API Spend
+
+- **Automatic**: `.github/workflows/evaluation.yml` runs both suites with `--baseline evals/baseline.yml` on same-repository pull requests (never forks) that modify `src/gatekeeper/llm/prompts/**`, `src/gatekeeper/llm/client.py`, `src/gatekeeper/config.py`, `gatekeeper.yml`, or `evals/**`.
+- **Manual**: Trigger `Evaluation (real model)` from the Actions tab with `triage`, `review`, or `both`.
+- **API credit**: Every real-model evaluation run calls the Anthropic API and spends API credit. Mock runs (`--llm mock`) are refused when `--baseline` is supplied because a mock run is not a measurement.
+
+### Exit Codes & Updating the Baseline
+
+- `0`: Run completed and met every baseline threshold.
+- `1`: Incomplete run (errored case or missing required scanner); the regression gate is not evaluated.
+- `2`: Configuration/baseline error, missing `ANTHROPIC_API_KEY`, or `--baseline` combined with `--llm mock`.
+- `3`: Completed run failed one or more baseline thresholds or case/alert totals did not match `evals/baseline.yml`.
+
+Because expected totals are checked strictly, adding or removing eval cases requires updating `evals/baseline.yml` deliberately in the same pull request after verifying the new counts with a real-model run.
+
+
