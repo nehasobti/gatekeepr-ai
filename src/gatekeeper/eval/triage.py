@@ -759,10 +759,10 @@ def render_triage_eval_markdown(report: TriageEvalReport) -> str:
 
 
 def write_triage_eval_reports(report: TriageEvalReport, out_dir: Path) -> tuple[Path, Path]:
-    """Write triage results.json and results.md into out_dir."""
+    """Write triage-results.json and triage-results.md into out_dir."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    json_path = out_dir / "results.json"
-    md_path = out_dir / "results.md"
+    json_path = out_dir / "triage-results.json"
+    md_path = out_dir / "triage-results.md"
 
     json_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
     md_path.write_text(render_triage_eval_markdown(report), encoding="utf-8")

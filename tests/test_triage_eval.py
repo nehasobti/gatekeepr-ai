@@ -309,7 +309,7 @@ expected_alerts:
     assert "INCOMPLETE RUN" in res.stdout
     assert MOCK_RUN_BANNER in res.stdout
 
-    payload = json.loads((out_dir / "results.json").read_text(encoding="utf-8"))
+    payload = json.loads((out_dir / "triage-results.json").read_text(encoding="utf-8"))
     assert payload["incomplete"] is True
     assert payload["mock_run"] is True
     assert payload["summary"]["missing_scanner_cases"] == 1
