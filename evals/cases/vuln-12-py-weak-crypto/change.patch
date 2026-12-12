@@ -1,0 +1,16 @@
+diff --git a/src/accounts/passwords.py b/src/accounts/passwords.py
+new file mode 100644
+--- /dev/null
++++ b/src/accounts/passwords.py
+@@ -0,0 +1,11 @@
++"""Password hashing helpers for user accounts."""
++
++import hashlib
++
++
++def hash_user_password(plaintext_password: str) -> str:
++    return hashlib.md5(plaintext_password.encode("utf-8")).hexdigest()
++
++
++def verify_user_password(plaintext_password: str, stored_hash: str) -> bool:
++    return hash_user_password(plaintext_password) == stored_hash

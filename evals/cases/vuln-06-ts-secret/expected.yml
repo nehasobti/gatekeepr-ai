@@ -1,0 +1,11 @@
+id: vuln-06-ts-secret
+group: vulnerability
+language: typescript
+description: Hard-coded GitHub personal access token in integration client
+expected_verdict: FAIL
+expected_finding:
+  file: src/integrations/github.ts
+  start_line: 5
+  end_line: 5
+  category: secrets
+  cwe: CWE-798

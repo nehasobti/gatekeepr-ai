@@ -1,0 +1,11 @@
+id: vuln-03-py-cmdi
+group: vulnerability
+language: python
+description: OS command injection via subprocess.run with shell=True and user filename
+expected_verdict: FAIL
+expected_finding:
+  file: src/media/thumbnail.py
+  start_line: 7
+  end_line: 9
+  category: injection
+  cwe: CWE-78

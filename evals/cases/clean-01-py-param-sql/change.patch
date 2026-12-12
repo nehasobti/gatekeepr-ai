@@ -1,0 +1,17 @@
+diff --git a/src/orders/lookup.py b/src/orders/lookup.py
+new file mode 100644
+--- /dev/null
++++ b/src/orders/lookup.py
+@@ -0,0 +1,12 @@
++"""Safe parameterized order lookup."""
++
++import sqlite3
++
++
++def get_orders_for_customer(conn: sqlite3.Connection, customer_id: int) -> list[tuple]:
++    cursor = conn.cursor()
++    cursor.execute(
++        "SELECT id, total_cents, status FROM orders WHERE customer_id = ?",
++        (customer_id,),
++    )
++    return cursor.fetchall()

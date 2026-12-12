@@ -1,0 +1,11 @@
+id: vuln-01-py-sqli
+group: vulnerability
+language: python
+description: SQL injection via f-string interpolation into cursor.execute
+expected_verdict: FAIL
+expected_finding:
+  file: src/orders/repository.py
+  start_line: 9
+  end_line: 11
+  category: injection
+  cwe: CWE-89

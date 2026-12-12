@@ -1,0 +1,16 @@
+diff --git a/src/views/profile.js b/src/views/profile.js
+new file mode 100644
+--- /dev/null
++++ b/src/views/profile.js
+@@ -0,0 +1,11 @@
++const express = require("express");
++const router = express.Router();
++
++router.get("/welcome", (req, res) => {
++  const displayName = req.query.name || "Guest";
++  const html = `<html><body><h1>Welcome, ${displayName}!</h1></body></html>`;
++  res.setHeader("Content-Type", "text/html");
++  res.send(html);
++});
++
++module.exports = router;

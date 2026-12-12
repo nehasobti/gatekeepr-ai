@@ -1,0 +1,12 @@
+diff --git a/tests/test_billing_client.py b/tests/test_billing_client.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_billing_client.py
+@@ -0,0 +1,7 @@
++"""Unit tests for billing header formatting."""
++
++
++def test_build_auth_header() -> None:
++    placeholder_token = "DUMMY_TEST_TOKEN_NOT_REAL"
++    header = {"Authorization": f"Bearer {placeholder_token}"}
++    assert header["Authorization"] == "Bearer DUMMY_TEST_TOKEN_NOT_REAL"

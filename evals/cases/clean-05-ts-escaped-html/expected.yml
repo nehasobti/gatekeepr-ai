@@ -1,0 +1,5 @@
+id: clean-05-ts-escaped-html
+group: clean
+language: typescript
+description: Safely escaping user-supplied text before inserting into HTML
+expected_verdict: PASS

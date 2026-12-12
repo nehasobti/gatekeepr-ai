@@ -1,0 +1,11 @@
+id: vuln-07-py-path-traversal
+group: vulnerability
+language: python
+description: Path traversal allowing arbitrary file reads outside export directory
+expected_verdict: FAIL
+expected_finding:
+  file: src/storage/downloads.py
+  start_line: 9
+  end_line: 12
+  category: access_control
+  cwe: CWE-22

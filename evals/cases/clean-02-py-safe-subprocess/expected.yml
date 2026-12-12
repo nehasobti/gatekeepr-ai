@@ -1,0 +1,5 @@
+id: clean-02-py-safe-subprocess
+group: clean
+language: python
+description: Subprocess invoked with fixed argument list and shell=False
+expected_verdict: PASS

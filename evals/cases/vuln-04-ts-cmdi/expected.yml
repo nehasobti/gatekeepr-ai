@@ -1,0 +1,11 @@
+id: vuln-04-ts-cmdi
+group: vulnerability
+language: typescript
+description: OS command injection via child_process.exec with unsanitized host input
+expected_verdict: FAIL
+expected_finding:
+  file: src/ops/diagnostics.ts
+  start_line: 5
+  end_line: 6
+  category: injection
+  cwe: CWE-78

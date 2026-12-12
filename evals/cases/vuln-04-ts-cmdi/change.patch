@@ -1,0 +1,18 @@
+diff --git a/src/ops/diagnostics.ts b/src/ops/diagnostics.ts
+new file mode 100644
+--- /dev/null
++++ b/src/ops/diagnostics.ts
+@@ -0,0 +1,13 @@
++import { exec } from "child_process";
++
++export function pingEndpoint(hostname: string): Promise<string> {
++  return new Promise((resolve, reject) => {
++    exec(`ping -c 1 ${hostname}`, (err, stdout) => {
++      if (err) {
++        reject(err);
++        return;
++      }
++      resolve(stdout);
++    });
++  });
++}

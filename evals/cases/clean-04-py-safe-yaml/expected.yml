@@ -1,0 +1,5 @@
+id: clean-04-py-safe-yaml
+group: clean
+language: python
+description: YAML parsing using yaml.safe_load
+expected_verdict: PASS

@@ -1,0 +1,13 @@
+diff --git a/src/webhooks/preview.py b/src/webhooks/preview.py
+new file mode 100644
+--- /dev/null
++++ b/src/webhooks/preview.py
+@@ -0,0 +1,8 @@
++"""Fetch remote webhook endpoints for previewing response status."""
++
++import requests
++
++
++def preview_webhook(callback_url: str) -> tuple[int, str]:
++    response = requests.get(callback_url, timeout=5)
++    return response.status_code, response.text[:500]

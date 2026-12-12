@@ -1,0 +1,11 @@
+id: vuln-11-ts-ssrf
+group: vulnerability
+language: typescript
+description: SSRF proxying arbitrary user-supplied URLs via fetch without allowlist
+expected_verdict: FAIL
+expected_finding:
+  file: src/proxy/metadata.ts
+  start_line: 9
+  end_line: 11
+  category: ssrf
+  cwe: CWE-918

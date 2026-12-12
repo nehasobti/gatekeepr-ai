@@ -1,0 +1,16 @@
+diff --git a/src/routes/search.js b/src/routes/search.js
+new file mode 100644
+--- /dev/null
++++ b/src/routes/search.js
+@@ -0,0 +1,11 @@
++const express = require("express");
++const router = express.Router();
++
++router.get("/products", async (req, res) => {
++  const category = req.query.category || "";
++  const sql = `SELECT id, name, price FROM products WHERE category = '${category}'`;
++  const result = await req.app.locals.db.query(sql);
++  res.json(result.rows);
++});
++
++module.exports = router;

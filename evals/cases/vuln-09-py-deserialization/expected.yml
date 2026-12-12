@@ -1,0 +1,11 @@
+id: vuln-09-py-deserialization
+group: vulnerability
+language: python
+description: Insecure deserialization of untrusted cookie payload using pickle.loads
+expected_verdict: FAIL
+expected_finding:
+  file: src/cache/session_store.py
+  start_line: 9
+  end_line: 12
+  category: deserialization
+  cwe: CWE-502

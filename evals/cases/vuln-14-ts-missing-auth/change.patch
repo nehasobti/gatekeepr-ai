@@ -1,0 +1,14 @@
+diff --git a/src/routes/adminUsers.ts b/src/routes/adminUsers.ts
+new file mode 100644
+--- /dev/null
++++ b/src/routes/adminUsers.ts
+@@ -0,0 +1,9 @@
++import { Router, type Request, type Response } from "express";
++
++export const adminRouter = Router();
++
++adminRouter.delete("/admin/users/:userId", async (req: Request, res: Response) => {
++  const { userId } = req.params;
++  await req.app.locals.userService.hardDeleteAccount(userId);
++  res.json({ deleted: userId });
++});

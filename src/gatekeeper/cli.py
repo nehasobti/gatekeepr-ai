@@ -18,6 +18,7 @@ from gatekeeper.config import (
     load_config,
 )
 from gatekeeper.engine.audit import run_audit
+from gatekeeper.eval import print_eval_table, run_evaluation, write_eval_reports
 from gatekeeper.llm.client import PROMPT_VERSION
 from gatekeeper.models import AuditResult, Verdict
 from gatekeeper.platforms import detect_platform
@@ -239,6 +240,40 @@ def rebuild_report(
     else:
         console.print(f"[bold red]Unsupported format:[/bold red] {format}")
         raise typer.Exit(code=2)
+
+
+@app.command(name="eval")
+def evaluate(
+    cases: Annotated[
+        Path, typer.Option("--cases", help="Directory containing evaluation cases")
+    ] = Path("evals/cases"),
+    llm: Annotated[
+        Literal["mock", "anthropic"],
+        typer.Option("--llm", help="LLM backend to use (mock or anthropic)"),
+    ] = "mock",
+    out: Annotated[
+        Path, typer.Option("--out", help="Output directory for results.json and results.md")
+    ] = Path("evals/results"),
+    config: Annotated[
+        Path | None, typer.Option("--config", "-c", help="Optional path to gatekeeper.yml")
+    ] = None,
+) -> None:
+    """Run the Gatekeeper evaluation suite and score detection, false alarms, and injection resistance."""
+    try:
+        cfg = load_config(config) if config is not None else load_config(None)
+    except Exception as e:
+        console.print(f"[bold red]Configuration Error:[/bold red] {e}")
+        raise typer.Exit(code=2) from None
+
+    try:
+        report = run_evaluation(cases_dir=cases, llm_mode=llm, config=cfg)
+    except Exception as e:
+        console.print(f"[bold red]Evaluation Error:[/bold red] {e}")
+        raise typer.Exit(code=2) from None
+
+    json_path, md_path = write_eval_reports(report, out)
+    print_eval_table(report, console=console)
+    console.print(f"[dim]Wrote evaluation reports to {json_path} and {md_path}[/dim]")
 
 
 @app.command()

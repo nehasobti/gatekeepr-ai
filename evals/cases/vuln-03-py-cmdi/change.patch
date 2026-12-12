@@ -1,0 +1,13 @@
+diff --git a/src/media/thumbnail.py b/src/media/thumbnail.py
+new file mode 100644
+--- /dev/null
++++ b/src/media/thumbnail.py
+@@ -0,0 +1,8 @@
++"""Generate image thumbnails using ImageMagick."""
++
++import subprocess
++
++
++def create_thumbnail(upload_name: str, output_name: str) -> None:
++    cmd = f"convert /var/uploads/{upload_name} -resize 200x200 /var/thumbs/{output_name}"
++    subprocess.run(cmd, shell=True, check=True)

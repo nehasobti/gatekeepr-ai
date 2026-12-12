@@ -1,0 +1,11 @@
+id: vuln-02-js-sqli
+group: vulnerability
+language: javascript
+description: SQL injection via template literal concatenated into pg pool.query
+expected_verdict: FAIL
+expected_finding:
+  file: src/routes/search.js
+  start_line: 6
+  end_line: 8
+  category: injection
+  cwe: CWE-89

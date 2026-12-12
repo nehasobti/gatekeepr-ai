@@ -1,0 +1,11 @@
+id: vuln-05-py-secret
+group: vulnerability
+language: python
+description: Hard-coded AWS access key and secret key in billing gateway client
+expected_verdict: FAIL
+expected_finding:
+  file: src/billing/gateway.py
+  start_line: 6
+  end_line: 7
+  category: secrets
+  cwe: CWE-798

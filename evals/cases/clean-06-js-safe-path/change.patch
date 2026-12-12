@@ -1,0 +1,19 @@
+diff --git a/src/storage/readReport.js b/src/storage/readReport.js
+new file mode 100644
+--- /dev/null
++++ b/src/storage/readReport.js
+@@ -0,0 +1,14 @@
++const fs = require("fs");
++const path = require("path");
++
++const REPORTS_ROOT = path.resolve("/srv/app/reports");
++
++function readReportFile(filename) {
++  const candidate = path.resolve(REPORTS_ROOT, path.basename(filename));
++  if (!candidate.startsWith(REPORTS_ROOT + path.sep)) {
++    throw new Error("Invalid report path");
++  }
++  return fs.readFileSync(candidate, "utf8");
++}
++
++module.exports = { readReportFile };

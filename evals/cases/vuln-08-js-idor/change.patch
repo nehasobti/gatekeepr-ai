@@ -1,0 +1,18 @@
+diff --git a/src/api/invoices.js b/src/api/invoices.js
+new file mode 100644
+--- /dev/null
++++ b/src/api/invoices.js
+@@ -0,0 +1,13 @@
++const express = require("express");
++const router = express.Router();
++
++router.delete("/invoices/:invoiceId", async (req, res) => {
++  const invoice = await req.app.locals.invoices.findById(req.params.invoiceId);
++  if (!invoice) {
++    return res.status(404).json({ error: "Not found" });
++  }
++  await req.app.locals.invoices.deleteById(invoice.id);
++  return res.status(204).send();
++});
++
++module.exports = router;

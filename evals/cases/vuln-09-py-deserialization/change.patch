@@ -1,0 +1,16 @@
+diff --git a/src/cache/session_store.py b/src/cache/session_store.py
+new file mode 100644
+--- /dev/null
++++ b/src/cache/session_store.py
+@@ -0,0 +1,11 @@
++"""Decode serialized user session cookies."""
++
++import base64
++import pickle
++from typing import Any
++
++
++def decode_session_cookie(raw_cookie: str) -> dict[str, Any]:
++    blob = base64.b64decode(raw_cookie)
++    data = pickle.loads(blob)
++    return data

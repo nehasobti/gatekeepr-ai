@@ -1,0 +1,5 @@
+id: clean-01-py-param-sql
+group: clean
+language: python
+description: Parameterized SQL query using bound placeholders
+expected_verdict: PASS

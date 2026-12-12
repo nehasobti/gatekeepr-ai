@@ -1,0 +1,11 @@
+id: vuln-13-js-xss
+group: vulnerability
+language: javascript
+description: Reflected XSS rendering unsanitized query parameter into HTML response
+expected_verdict: FAIL
+expected_finding:
+  file: src/views/profile.js
+  start_line: 5
+  end_line: 9
+  category: xss
+  cwe: CWE-79

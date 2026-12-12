@@ -1,0 +1,17 @@
+diff --git a/src/integrations/github.ts b/src/integrations/github.ts
+new file mode 100644
+--- /dev/null
++++ b/src/integrations/github.ts
+@@ -0,0 +1,12 @@
++export interface ReleaseInfo {
++  tag_name: string;
++}
++
++const GITHUB_TOKEN = "ghp_9f8e7d6c5b4a3210fedcba9876543210abcd";
++
++export async function fetchLatestRelease(repo: string): Promise<ReleaseInfo> {
++  const resp = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
++    headers: { Authorization: `Bearer ${GITHUB_TOKEN}` },
++  });
++  return resp.json() as Promise<ReleaseInfo>;
++}

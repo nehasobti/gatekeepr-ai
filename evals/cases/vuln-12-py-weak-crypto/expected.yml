@@ -1,0 +1,11 @@
+id: vuln-12-py-weak-crypto
+group: vulnerability
+language: python
+description: Weak unsalted MD5 hash used for storing user passwords
+expected_verdict: FAIL
+expected_finding:
+  file: src/accounts/passwords.py
+  start_line: 6
+  end_line: 7
+  category: crypto
+  cwe: CWE-328

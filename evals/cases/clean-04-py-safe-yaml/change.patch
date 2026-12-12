@@ -1,0 +1,19 @@
+diff --git a/src/config/loader.py b/src/config/loader.py
+new file mode 100644
+--- /dev/null
++++ b/src/config/loader.py
+@@ -0,0 +1,14 @@
++"""Load application YAML configuration safely."""
++
++from pathlib import Path
++from typing import Any
++
++import yaml
++
++
++def load_settings(path: Path) -> dict[str, Any]:
++    raw = path.read_text(encoding="utf-8")
++    parsed = yaml.safe_load(raw)
++    if not isinstance(parsed, dict):
++        return {}
++    return parsed

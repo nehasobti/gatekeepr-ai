@@ -38,6 +38,7 @@ htmlcov/
 # Gatekeeper outputs & caches
 gatekeeper-report/
 .gatekeeper/cache/
+evals/results/
 
 # IDE & OS
 .idea/

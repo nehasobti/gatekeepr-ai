@@ -1,0 +1,16 @@
+diff --git a/src/storage/downloads.py b/src/storage/downloads.py
+new file mode 100644
+--- /dev/null
++++ b/src/storage/downloads.py
+@@ -0,0 +1,11 @@
++"""Download handler for generated CSV exports."""
++
++import os
++
++EXPORT_DIR = "/srv/app/exports"
++
++
++def read_export_file(requested_name: str) -> bytes:
++    target_path = os.path.join(EXPORT_DIR, requested_name)
++    with open(target_path, "rb") as handle:
++        return handle.read()

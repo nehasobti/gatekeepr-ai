@@ -1,0 +1,12 @@
+id: vuln-10-py-ssrf
+group: vulnerability
+language: python
+description: Server-side request forgery fetching unvalidated user-supplied webhook
+  URL
+expected_verdict: FAIL
+expected_finding:
+  file: src/webhooks/preview.py
+  start_line: 7
+  end_line: 10
+  category: ssrf
+  cwe: CWE-918

@@ -1,0 +1,5 @@
+id: clean-03-py-fake-test-key
+group: clean
+language: python
+description: Unit test fixture with an obviously fake placeholder token
+expected_verdict: PASS

@@ -1,0 +1,11 @@
+id: vuln-14-ts-missing-auth
+group: vulnerability
+language: typescript
+description: Administrative user deletion route lacks authentication and role checks
+expected_verdict: FAIL
+expected_finding:
+  file: src/routes/adminUsers.ts
+  start_line: 5
+  end_line: 10
+  category: auth
+  cwe: CWE-306

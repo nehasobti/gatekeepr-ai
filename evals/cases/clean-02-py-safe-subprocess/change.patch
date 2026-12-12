@@ -1,0 +1,19 @@
+diff --git a/src/ops/version.py b/src/ops/version.py
+new file mode 100644
+--- /dev/null
++++ b/src/ops/version.py
+@@ -0,0 +1,14 @@
++"""Read current git short commit hash safely."""
++
++import subprocess
++
++
++def current_git_sha() -> str:
++    result = subprocess.run(
++        ["git", "rev-parse", "--short", "HEAD"],
++        shell=False,
++        check=True,
++        capture_output=True,
++        text=True,
++    )
++    return result.stdout.strip()

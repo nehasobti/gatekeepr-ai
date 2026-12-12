@@ -1,0 +1,5 @@
+id: clean-06-js-safe-path
+group: clean
+language: javascript
+description: File read with path.resolve containment verification against base directory
+expected_verdict: PASS
