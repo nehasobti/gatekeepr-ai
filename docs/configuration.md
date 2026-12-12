@@ -39,7 +39,7 @@ gatekeeper validate-config
 ### `model`
 - `provider`: `string` (default: `"anthropic"`). LLM provider.
 - `name`: `string` (default: `"claude-sonnet-5-5"`). Anthropic model ID.
-- `max_output_tokens`: `integer` (default: `4096`). Maximum tokens per response.
+- `max_output_tokens`: `integer` (default: `16000`). Maximum tokens per response, including the model's thinking. Too low a value truncates the answer and fails the pass.
 - `temperature`: `float | null` (default: unset / `null`). Optional sampling temperature; only sent in API requests when explicitly configured.
 - `pricing`: `object | null` (default: unset / `null`). Optional USD per 1M token rates (`input_per_mtok`, `output_per_mtok`, `cache_read_per_mtok`, `cache_write_per_mtok`). Copy current rates from Anthropic's pricing page. When unset, cost is reported as `not configured` (`null` in JSON) and never guessed.
 

@@ -229,9 +229,7 @@ def test_http_temperature_sent_only_when_set_and_response_model_recorded() -> No
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         captured_bodies.append(json.loads(request.content.decode("utf-8")))
-        return httpx2.Response(
-            200, json=_mock_anthropic_message_json("claude-sonnet-5-5-20260101")
-        )
+        return httpx2.Response(200, json=_mock_anthropic_message_json("claude-sonnet-5-5-20260101"))
 
     mock_http = httpx2.Client(transport=httpx2.MockTransport(handler))
 
@@ -266,9 +264,7 @@ def test_audit_records_response_model_and_cost_labels(
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-key")
 
     def handler(_request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(
-            200, json=_mock_anthropic_message_json("claude-sonnet-5-5-20260101")
-        )
+        return httpx2.Response(200, json=_mock_anthropic_message_json("claude-sonnet-5-5-20260101"))
 
     real_anthropic_cls = anthropic.Anthropic
 
@@ -303,8 +299,12 @@ def test_audit_records_response_model_and_cost_labels(
     assert res1.metadata.model == "claude-sonnet-5-5-20260101"
     assert res1.metadata.estimated_cost_usd is None
     assert res1.metadata.cost_label == COST_NOT_CONFIGURED_LABEL
-    assert COST_NOT_CONFIGURED_LABEL in (tmp_path / "out1" / "report.md").read_text(encoding="utf-8")
-    assert COST_NOT_CONFIGURED_LABEL in (tmp_path / "out1" / "report.html").read_text(encoding="utf-8")
+    assert COST_NOT_CONFIGURED_LABEL in (tmp_path / "out1" / "report.md").read_text(
+        encoding="utf-8"
+    )
+    assert COST_NOT_CONFIGURED_LABEL in (tmp_path / "out1" / "report.html").read_text(
+        encoding="utf-8"
+    )
     json1 = json.loads((tmp_path / "out1" / "report.json").read_text(encoding="utf-8"))
     assert json1["metadata"]["estimated_cost_usd"] is None
     assert json1["metadata"]["cost_label"] == COST_NOT_CONFIGURED_LABEL
@@ -343,9 +343,7 @@ def test_http_text_only_response_retries_once_then_fails() -> None:
         call_count += 1
         return httpx2.Response(
             200,
-            json=_mock_anthropic_message_json(
-                text="Everything looks good to me, no issues found!"
-            ),
+            json=_mock_anthropic_message_json(text="Everything looks good to me, no issues found!"),
         )
 
     cfg = GatekeeperConfig()
@@ -382,3 +380,39 @@ def test_http_400_is_not_retried() -> None:
 
     assert exc_info.value.status_code == 400
     assert call_count == 1
+
+
+def _stopped_message_json(stop_reason: str) -> dict[str, object]:
+    body = _mock_anthropic_message_json("claude-sonnet-5-5")
+    body["stop_reason"] = stop_reason
+    body["content"] = []
+    if stop_reason == "refusal":
+        body["stop_details"] = {"type": "refusal", "category": "cyber", "explanation": None}
+    return body
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "expected"),
+    [("refusal", "declined to review"), ("max_tokens", "cut off at model.max_output_tokens")],
+)
+def test_refusal_and_truncation_fail_the_pass_without_retry(
+    stop_reason: str, expected: str
+) -> None:
+    calls: list[int] = []
+
+    def handler(_request: httpx2.Request) -> httpx2.Response:
+        calls.append(1)
+        return httpx2.Response(200, json=_stopped_message_json(stop_reason))
+
+    mock_http = httpx2.Client(transport=httpx2.MockTransport(handler))
+    client = LLMClient(config=GatekeeperConfig(), api_key="sk-ant-test-key", http_client=mock_http)
+
+    with pytest.raises(RuntimeError, match=expected):
+        client.review_chunk("diff", "security", {"src/app.py": {1}})
+
+    assert len(calls) == 1
+    assert client.tracker.output_tokens > 0
+
+
+def test_default_max_output_tokens_leaves_room_for_thinking() -> None:
+    assert GatekeeperConfig().model.max_output_tokens == 16000

@@ -321,8 +321,30 @@ class LLMClient:
         if isinstance(response, Message):
             if response.model:
                 self.actual_model_id = response.model
+            self._raise_on_unusable_stop_reason(response)
             return response
         raise RuntimeError(f"Unexpected response type from Claude: {type(response)}")
+
+    def _raise_on_unusable_stop_reason(self, response: Message) -> None:
+        """Fail loudly when Claude stopped without a complete answer.
+
+        A refusal or a truncated response carries no usable findings. Treating either
+        as "no findings" would let risky code pass, so both fail the pass instead.
+        """
+        if response.stop_reason == "refusal":
+            self._record_usage(response)
+            details = getattr(response, "stop_details", None)
+            category = getattr(details, "category", None) or "unspecified"
+            raise RuntimeError(
+                f"Claude declined to review this content (refusal, category: {category}). "
+                "No findings were produced for it."
+            )
+        if response.stop_reason == "max_tokens":
+            self._record_usage(response)
+            raise RuntimeError(
+                "Claude's response was cut off at model.max_output_tokens "
+                f"({self.config.model.max_output_tokens}). Raise it in gatekeeper.yml."
+            )
 
     def _call_claude_with_tool(
         self,

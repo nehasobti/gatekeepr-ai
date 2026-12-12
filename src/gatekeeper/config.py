@@ -22,7 +22,7 @@ class ModelPricingConfig(BaseModel):
 class ModelConfig(BaseModel):
     provider: str = "anthropic"
     name: str = "claude-sonnet-5-5"
-    max_output_tokens: int = 4096
+    max_output_tokens: int = 16000
     temperature: float | None = None
     pricing: ModelPricingConfig | None = None
 
@@ -165,7 +165,7 @@ version: 1
 model:
   provider: anthropic
   name: claude-sonnet-5-5
-  max_output_tokens: 4096
+  max_output_tokens: 16000
   # temperature: 0.0  # Optional; omitted from API requests unless explicitly set
   # pricing:          # Optional; copy current USD per 1M token rates from https://www.anthropic.com/pricing
   #   input_per_mtok: <input_rate>

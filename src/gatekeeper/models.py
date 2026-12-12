@@ -237,9 +237,7 @@ class AuditMetadata(BaseModel):
     @model_validator(mode="after")
     def sync_cost_label(self) -> AuditMetadata:
         self.cost_label = (
-            COST_NOT_CONFIGURED_LABEL
-            if self.estimated_cost_usd is None
-            else COST_ESTIMATED_LABEL
+            COST_NOT_CONFIGURED_LABEL if self.estimated_cost_usd is None else COST_ESTIMATED_LABEL
         )
         return self
 
