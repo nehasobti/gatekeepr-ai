@@ -44,7 +44,8 @@ def test_cli_validate_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 
     res = runner.invoke(app, ["validate-config", "--config", str(config_file)])
     assert res.exit_code == 0
-    assert "is valid" in res.stdout
+    # Rich wraps at the terminal width, so a long temp path can split the phrase.
+    assert "is valid" in " ".join(res.stdout.split())
 
 
 def test_cli_validate_config_fails_on_missing_file() -> None:
