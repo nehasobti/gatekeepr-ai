@@ -156,10 +156,10 @@ class GitHubPlatform(Platform):
         review_comments: list[dict[str, Any]] = []
         for finding in to_post:
             body = (
-                f"**[{finding.severity.value.upper()}] {finding.title}**\n\n"
-                f"{finding.explanation}\n\n"
-                f"**Suggested Fix:**\n```\n{finding.suggested_fix}\n```"
+                f"**[{finding.severity.value.upper()}] {finding.title}**\n\n{finding.explanation}"
             )
+            if finding.suggested_fix.strip():
+                body += f"\n\n**Suggested Fix:**\n```\n{finding.suggested_fix}\n```"
             review_comments.append(
                 {
                     "path": finding.file,
@@ -215,6 +215,8 @@ class GitHubPlatform(Platform):
             self.client.post(check_url, headers=self._headers(), json=payload)
 
     def _upload_sarif(self, result: AuditResult) -> None:
+        if os.environ.get("GK_UPLOAD_SARIF", "true").lower() == "false":
+            return
         if not self.repository or not self.commit_sha:
             return
 

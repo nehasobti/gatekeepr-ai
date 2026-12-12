@@ -105,7 +105,7 @@ class SemgrepScanner(BaseScanner):
             check_id = r.get("check_id", "semgrep-finding")
 
             message = extra.get("message", "Semgrep detected a potential security issue.")
-            fix = extra.get("fix", "")
+            fix = self._clean_fix(extra.get("fix"))
 
             # Severity mapping
             raw_sev = extra.get("severity", "WARNING").upper()
@@ -147,13 +147,24 @@ class SemgrepScanner(BaseScanner):
                     cwe=cwe_str or None,
                     title=title,
                     explanation=message,
-                    suggested_fix=fix
-                    or "Refactor the flagged code following security best practices.",
+                    suggested_fix=fix,
                     source=["semgrep"],
                 )
             )
 
         return findings
+
+    @staticmethod
+    def _clean_fix(raw_fix: Any) -> str:
+        """Keep only meaningful fix text; discard boolean/literal stubs like 'False'."""
+        if not isinstance(raw_fix, str):
+            return ""
+        cleaned = raw_fix.strip()
+        if not cleaned or cleaned.lower() in {"true", "false", "none", "null"}:
+            return ""
+        if len(cleaned) < 10 and " " not in cleaned and "\n" not in cleaned:
+            return ""
+        return cleaned
 
     @staticmethod
     def _infer_category(check_id: str, metadata: dict[str, Any]) -> Category:

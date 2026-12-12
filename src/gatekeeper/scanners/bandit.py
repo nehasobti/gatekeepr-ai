@@ -141,7 +141,7 @@ class BanditScanner(BaseScanner):
                     cwe=cwe_str,
                     title=title,
                     explanation=issue_text,
-                    suggested_fix="Review and remediate according to Bandit guidelines.",
+                    suggested_fix="",
                     source=["bandit"],
                 )
             )

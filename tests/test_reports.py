@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from gatekeeper.config import BanditConfig, SemgrepConfig
+from gatekeeper.engine.merge import merge_and_dedupe_findings
 from gatekeeper.models import (
     AuditMetadata,
     AuditResult,
@@ -20,6 +22,10 @@ from gatekeeper.report import (
     generate_markdown_report,
     generate_sarif_report,
 )
+from gatekeeper.report.html import generate_html_content
+from gatekeeper.report.sarif import generate_sarif_dict
+from gatekeeper.scanners.bandit import BanditScanner
+from gatekeeper.scanners.semgrep import SemgrepScanner
 
 
 def create_sample_result() -> AuditResult:
@@ -106,3 +112,120 @@ def test_sarif_report(tmp_path: Path) -> None:
         run["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
         == "src/app.py"
     )
+
+
+def test_sarif_distinct_rule_ids_and_single_result_per_merged_finding() -> None:
+    sqli = Finding.create(
+        file="app/orders.py",
+        start_line=23,
+        end_line=24,
+        severity=Severity.CRITICAL,
+        confidence=Confidence.HIGH,
+        category=Category.INJECTION,
+        cwe="CWE-89",
+        title="SQL Injection via f-string",
+        explanation="User input interpolated into SQL.",
+        suggested_fix="Use parameterized SQL.",
+        source=["claude"],
+    )
+    cmdi_claude = Finding.create(
+        file="app/orders.py",
+        start_line=30,
+        end_line=31,
+        severity=Severity.CRITICAL,
+        confidence=Confidence.HIGH,
+        category=Category.INJECTION,
+        cwe="CWE-78",
+        title="OS Command Injection via shell=True",
+        explanation="Unsanitized batch_name passed to shell.",
+        suggested_fix="Pass list arguments with shell=False.",
+        source=["claude"],
+    )
+    cmdi_bandit = Finding.create(
+        file="app/orders.py",
+        start_line=31,
+        end_line=31,
+        severity=Severity.HIGH,
+        confidence=Confidence.HIGH,
+        category=Category.INJECTION,
+        cwe="CWE-78",
+        title="B602: Subprocess Popen With Shell Equals True",
+        explanation="subprocess call with shell=True identified.",
+        suggested_fix="",
+        source=["bandit"],
+    )
+
+    merged = merge_and_dedupe_findings([[sqli, cmdi_claude], [cmdi_bandit]])
+    result = AuditResult(
+        verdict=Verdict.FAIL,
+        findings=merged,
+        summary=AuditSummary.from_findings(merged),
+        metadata=AuditMetadata(),
+    )
+    sarif = generate_sarif_dict(result)
+    run = sarif["runs"][0]
+    rules = {r["id"]: r for r in run["tool"]["driver"]["rules"]}
+    results = run["results"]
+
+    assert len(results) == 2
+    assert "GK-INJECTION-CWE-89" in rules
+    assert "GK-INJECTION-CWE-78" in rules
+    assert rules["GK-INJECTION-CWE-89"]["name"] == "SQL Injection via f-string"
+    assert rules["GK-INJECTION-CWE-78"]["name"] == "OS Command Injection via shell=True"
+    assert {r["ruleId"] for r in results} == {"GK-INJECTION-CWE-89", "GK-INJECTION-CWE-78"}
+
+
+def test_scanner_omits_bad_or_placeholder_fix_and_reports_omit_fix_section(tmp_path: Path) -> None:
+    semgrep_json = json.dumps(
+        {
+            "results": [
+                {
+                    "check_id": "python.lang.security.audit.subprocess-shell-true",
+                    "path": "app/orders.py",
+                    "start": {"line": 31},
+                    "end": {"line": 31},
+                    "extra": {
+                        "message": "Found subprocess with shell=True.",
+                        "severity": "ERROR",
+                        "fix": "False",
+                        "metadata": {"cwe": ["CWE-78"]},
+                    },
+                }
+            ]
+        }
+    )
+    semgrep_findings = SemgrepScanner(SemgrepConfig())._parse_json_output(semgrep_json, tmp_path)
+    assert len(semgrep_findings) == 1
+    assert semgrep_findings[0].suggested_fix == ""
+
+    bandit_json = json.dumps(
+        {
+            "results": [
+                {
+                    "filename": "app/orders.py",
+                    "line_number": 31,
+                    "line_range": [31],
+                    "test_id": "B602",
+                    "test_name": "subprocess_popen_with_shell_equals_true",
+                    "issue_text": "subprocess call with shell=True identified.",
+                    "issue_severity": "HIGH",
+                    "issue_confidence": "HIGH",
+                    "issue_cwe": {"id": 78},
+                }
+            ]
+        }
+    )
+    bandit_findings = BanditScanner(BanditConfig())._parse_json_output(bandit_json, tmp_path)
+    assert len(bandit_findings) == 1
+    assert bandit_findings[0].suggested_fix == ""
+
+    res = AuditResult(
+        verdict=Verdict.FAIL,
+        findings=bandit_findings,
+        summary=AuditSummary.from_findings(bandit_findings),
+        metadata=AuditMetadata(),
+    )
+    html_out = generate_html_content(res)
+    assert "Suggested Fix:" not in html_out
+    sarif_out = generate_sarif_dict(res)
+    assert "Suggested Fix:" not in sarif_out["runs"][0]["results"][0]["message"]["text"]

@@ -24,6 +24,14 @@ def generate_html_content(result: AuditResult) -> str:
         if f.end_line > f.start_line:
             loc += f"-{f.end_line}"
 
+        fix_block = ""
+        if f.suggested_fix.strip():
+            fix_block = f"""
+            <div class="finding-fix">
+                <strong>Suggested Fix:</strong>
+                <pre><code>{html.escape(f.suggested_fix)}</code></pre>
+            </div>"""
+
         card = f"""
         <div class="finding-card {sev_class}" data-severity="{f.severity.value}" data-category="{f.category.value}">
             <div class="finding-header">
@@ -33,11 +41,7 @@ def generate_html_content(result: AuditResult) -> str:
                 <span class="finding-source">via {html.escape(", ".join(f.source))}</span>
             </div>
             <h3 class="finding-title">{html.escape(f.title)}</h3>
-            <p class="finding-expl">{html.escape(f.explanation)}</p>
-            <div class="finding-fix">
-                <strong>Suggested Fix:</strong>
-                <pre><code>{html.escape(f.suggested_fix)}</code></pre>
-            </div>
+            <p class="finding-expl">{html.escape(f.explanation)}</p>{fix_block}
         </div>
         """
         findings_cards.append(card)

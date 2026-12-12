@@ -44,8 +44,9 @@ def generate_markdown_content(result: AuditResult) -> str:
             fix = f.suggested_fix.replace("\n", " ").strip()
             if len(fix) > 120:
                 fix = fix[:117] + "..."
+            fix_cell = fix or "—"
             lines.append(
-                f"| **{f.severity.value.upper()}** | {loc} | `{f.category.value}` | **{f.title}**<br>{f.explanation} | {fix} |"
+                f"| **{f.severity.value.upper()}** | {loc} | `{f.category.value}` | **{f.title}**<br>{f.explanation} | {fix_cell} |"
             )
         lines.append("")
     else:

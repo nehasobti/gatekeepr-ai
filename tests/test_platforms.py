@@ -8,6 +8,25 @@ from gatekeeper.platforms.github import GitHubPlatform
 from gatekeeper.platforms.local import LocalPlatform
 
 
+@pytest.fixture(autouse=True)
+def clear_ci_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Isolate platform detection tests from host CI environment variables."""
+    for var in (
+        "GITHUB_ACTIONS",
+        "GITHUB_REF",
+        "GITHUB_BASE_REF",
+        "GITHUB_HEAD_REF",
+        "GITHUB_SHA",
+        "GITHUB_REPOSITORY",
+        "BITBUCKET_BUILD_NUMBER",
+        "BITBUCKET_PR_ID",
+        "BITBUCKET_PR_DESTINATION_BRANCH",
+        "BITBUCKET_BRANCH",
+        "BITBUCKET_COMMIT",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+
 def test_detect_platform_local() -> None:
     platform = detect_platform()
     assert isinstance(platform, LocalPlatform)

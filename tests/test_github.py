@@ -126,6 +126,36 @@ def test_github_post_review_inline_comments(gh_platform: GitHubPlatform) -> None
 
 
 @respx.mock
+def test_github_inline_comment_omits_empty_suggested_fix(gh_platform: GitHubPlatform) -> None:
+    reviews_url = f"{GITHUB_API_DEFAULT}/repos/tychon/sample-repo/pulls/42/reviews"
+    review_route = respx.post(reviews_url).mock(return_value=httpx.Response(200, json={"id": 1000}))
+
+    f = Finding.create(
+        file="app/orders.py",
+        start_line=31,
+        end_line=31,
+        severity=Severity.HIGH,
+        confidence=Confidence.HIGH,
+        category=Category.INJECTION,
+        title="B602: Subprocess Shell True",
+        explanation="subprocess call with shell=True identified.",
+        suggested_fix="",
+        source=["bandit"],
+    )
+    result = AuditResult(
+        verdict=Verdict.FAIL,
+        findings=[f],
+        summary=AuditSummary.from_findings([f]),
+        metadata=AuditMetadata(),
+    )
+
+    gh_platform.post_inline_comments(result)
+    assert review_route.called
+    body = json.loads(review_route.calls.last.request.read().decode("utf-8"))["comments"][0]["body"]
+    assert "Suggested Fix" not in body
+
+
+@respx.mock
 def test_github_check_run_and_sarif_upload(gh_platform: GitHubPlatform) -> None:
     check_url = f"{GITHUB_API_DEFAULT}/repos/tychon/sample-repo/check-runs"
     sarif_url = f"{GITHUB_API_DEFAULT}/repos/tychon/sample-repo/code-scanning/sarifs"

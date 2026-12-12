@@ -178,10 +178,10 @@ class BitbucketPlatform(Platform):
 
         for finding in to_post:
             body = (
-                f"**[{finding.severity.value.upper()}] {finding.title}**\n\n"
-                f"{finding.explanation}\n\n"
-                f"**Suggested Fix:**\n```\n{finding.suggested_fix}\n```"
+                f"**[{finding.severity.value.upper()}] {finding.title}**\n\n{finding.explanation}"
             )
+            if finding.suggested_fix.strip():
+                body += f"\n\n**Suggested Fix:**\n```\n{finding.suggested_fix}\n```"
             payload = {
                 "content": {"raw": body},
                 "inline": {

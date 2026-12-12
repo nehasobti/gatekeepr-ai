@@ -136,7 +136,7 @@ class SonarQubeScanner(BaseScanner):
                     cwe=None,
                     title=f"SonarQube: {rule}"[:100],
                     explanation=message,
-                    suggested_fix="Address the issue reported by SonarQube.",
+                    suggested_fix="",
                     source=["sonarqube"],
                 )
             )

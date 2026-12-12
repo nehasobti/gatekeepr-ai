@@ -41,16 +41,13 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Upload report.sarif as a workflow artifact instead of to GitHub Code Scanning
+          # so Code Scanning annotations do not duplicate Gatekeeper's inline PR comments.
+          GK_UPLOAD_SARIF: "false"
         run: |
           gatekeeper audit --config gatekeeper.yml
 
-      - name: Upload SARIF report to GitHub Code Scanning
-        if: always() && hashFiles('gatekeeper-report/report.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: gatekeeper-report/report.sarif
-
-      - name: Upload Gatekeeper report artifacts
+      - name: Upload Gatekeeper report artifacts (including SARIF)
         if: always()
         uses: actions/upload-artifact@v4
         with:

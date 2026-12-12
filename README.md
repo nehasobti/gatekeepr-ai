@@ -101,7 +101,7 @@ Every run outputs to `gatekeeper-report/`:
 - **PR Summary Comment**: In-place updated comment with severity badges and top findings.
 - **Inline Comments**: Precise line-level annotations on the pull request diff with remediation advice.
 - **`report.html`**: Interactive, standalone HTML dashboard with category filters and code snippets.
-- **`report.sarif`**: SARIF 2.1.0 standard report uploaded to GitHub Code Scanning.
+- **`report.sarif`**: SARIF 2.1.0 report saved as a workflow artifact (set `GK_UPLOAD_SARIF=false` when posting inline PR comments so GitHub Code Scanning annotations do not duplicate Gatekeeper's inline review comments).
 - **`report.json`**: Machine-readable full audit telemetry.
 - **Notifications**: Instant alerts to Slack, Microsoft Teams, and Email (SMTP TLS).
 

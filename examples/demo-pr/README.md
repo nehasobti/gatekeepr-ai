@@ -10,7 +10,7 @@ This kit lets a repository owner demonstrate Gatekeeper AI end to end on a real 
   2. A **command injection** (`CWE-78`) in `export_receipt_bundle` via `subprocess.run(..., shell=True)`.
   3. A **clean helper** (`format_order_total`) that should not trigger a blocking finding.
 - `gatekeeper.yml`: Starter configuration with Semgrep, Bandit, Gitleaks, LLM triage, inline PR comments, and SARIF output enabled.
-- `.github/workflows/gatekeeper.yml`: GitHub Actions workflow that installs Semgrep, Bandit, and Gitleaks, runs `gatekeeper audit`, posts summary and inline comments, and uploads `gatekeeper-report/report.sarif` to GitHub Code Scanning.
+- `.github/workflows/gatekeeper.yml`: GitHub Actions workflow that installs Semgrep, Bandit, and Gitleaks, runs `gatekeeper audit`, posts summary and inline comments, and uploads `gatekeeper-report/` (including `report.sarif`) as a workflow artifact. SARIF is uploaded only as an artifact rather than to GitHub Code Scanning on pull requests because Code Scanning posts its own inline PR annotations that duplicate Gatekeeper's inline review comments.
 
 ## Steps to Open the Demo Pull Request
 
@@ -65,4 +65,4 @@ git push -u origin demo/order-export
    - The **PR summary comment** with severity counts and run metadata.
    - The **inline review comments** on the SQL injection and command injection lines (with `format_order_total` left clean).
    - The **failed check run** blocking the merge (`FAIL`).
-   - The **Security → Code scanning alerts** tab populated from `gatekeeper-report/report.sarif`, and the uploaded `gatekeeper-report` artifact.
+   - The uploaded `gatekeeper-report` workflow artifact (including `report.sarif`, `report.html`, `report.md`, and `report.json`). SARIF is uploaded as an artifact rather than to Code Scanning to avoid duplicate inline comments on the pull request.
