@@ -1,0 +1,15 @@
+diff --git a/src/cache/cleanup.py b/src/cache/cleanup.py
+new file mode 100644
+--- /dev/null
++++ b/src/cache/cleanup.py
+@@ -0,0 +1,10 @@
++"""Best-effort cleanup of optional stale cache files."""
++
++from pathlib import Path
++
++
++def remove_optional_cache(path: Path) -> None:
++    try:
++        path.unlink()
++    except Exception:
++        pass

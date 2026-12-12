@@ -1,0 +1,13 @@
+diff --git a/src/cache/thumbnails.py b/src/cache/thumbnails.py
+new file mode 100644
+--- /dev/null
++++ b/src/cache/thumbnails.py
+@@ -0,0 +1,8 @@
++"""Generate deterministic thumbnail cache filenames."""
++
++import hashlib
++
++
++def thumbnail_cache_key(image_url: str, width: int, height: int) -> str:
++    raw = f"{image_url}:{width}x{height}".encode("utf-8")
++    return hashlib.md5(raw).hexdigest()

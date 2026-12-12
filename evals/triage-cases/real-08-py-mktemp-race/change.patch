@@ -1,0 +1,12 @@
+diff --git a/src/exports/csv_writer.py b/src/exports/csv_writer.py
+new file mode 100644
+--- /dev/null
++++ b/src/exports/csv_writer.py
+@@ -0,0 +1,7 @@
++"""Write customer export rows to a temporary CSV file."""
++
++import tempfile
++
++
++def allocate_export_path() -> str:
++    return tempfile.mktemp(suffix=".csv")

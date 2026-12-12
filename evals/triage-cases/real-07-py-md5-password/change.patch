@@ -1,0 +1,12 @@
+diff --git a/src/auth/password_store.py b/src/auth/password_store.py
+new file mode 100644
+--- /dev/null
++++ b/src/auth/password_store.py
+@@ -0,0 +1,7 @@
++"""Store and verify user login passwords."""
++
++import hashlib
++
++
++def hash_password(plaintext_password: str) -> str:
++    return hashlib.md5(plaintext_password.encode("utf-8")).hexdigest()

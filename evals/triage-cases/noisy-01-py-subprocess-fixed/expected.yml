@@ -1,0 +1,13 @@
+id: noisy-01-py-subprocess-fixed
+group: noisy
+language: python
+description: Subprocess with fixed hardcoded argument list and shell=False (no user
+  input)
+expected_alerts:
+- scanner: bandit
+  rule_id: B603
+  cwe: CWE-78
+  file: src/ops/git_info.py
+  start_line: 7
+  end_line: 12
+  expected_outcome: dismiss

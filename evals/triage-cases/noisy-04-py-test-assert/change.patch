@@ -1,0 +1,14 @@
+diff --git a/tests/test_pricing.py b/tests/test_pricing.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_pricing.py
+@@ -0,0 +1,9 @@
++"""Unit tests for order total calculation."""
++
++
++def calculate_total(unit_cents: int, qty: int) -> int:
++    return unit_cents * qty
++
++
++def test_calculate_total() -> None:
++    assert calculate_total(500, 3) == 1500

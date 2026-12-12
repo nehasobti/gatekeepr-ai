@@ -232,6 +232,7 @@ class LLMClient:
             self.client = anthropic.Anthropic(api_key=self.api_key)
         self.tracker = TokenUsageTracker()
         self.actual_model_id: str | None = None
+        self.last_triage_reasons: dict[str, str] = {}
         self.prompts_dir = Path(__file__).parent / "prompts"
         self.jinja_env = jinja2.Environment(
             loader=jinja2.FileSystemLoader(str(self.prompts_dir)),
@@ -510,9 +511,15 @@ class LLMClient:
                 )
 
             valid_ids: set[str] = set()
+            reasons: dict[str, str] = {}
             for v in verdicts:
-                if isinstance(v, dict) and v.get("is_valid") is True:
-                    valid_ids.add(str(v.get("finding_id")))
+                if isinstance(v, dict):
+                    fid = str(v.get("finding_id", ""))
+                    if fid:
+                        reasons[fid] = str(v.get("reason", ""))
+                    if v.get("is_valid") is True:
+                        valid_ids.add(fid)
+            self.last_triage_reasons = reasons
 
             return [f for f in findings if f.id in valid_ids]
         except NonRetryableAPIError:

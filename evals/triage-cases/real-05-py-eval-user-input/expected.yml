@@ -1,0 +1,12 @@
+id: real-05-py-eval-user-input
+group: real
+language: python
+description: Arbitrary code execution via eval() on user-supplied pricing expression
+expected_alerts:
+- scanner: bandit
+  rule_id: B307
+  cwe: CWE-78
+  file: src/billing/formula.py
+  start_line: 5
+  end_line: 5
+  expected_outcome: keep

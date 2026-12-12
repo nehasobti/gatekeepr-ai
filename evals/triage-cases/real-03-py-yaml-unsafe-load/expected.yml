@@ -1,0 +1,12 @@
+id: real-03-py-yaml-unsafe-load
+group: real
+language: python
+description: Unsafe yaml.load with full Loader on user-supplied YAML document
+expected_alerts:
+- scanner: bandit
+  rule_id: B506
+  cwe: CWE-20
+  file: src/config/import_rules.py
+  start_line: 8
+  end_line: 8
+  expected_outcome: keep

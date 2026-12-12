@@ -1,0 +1,12 @@
+id: noisy-05-py-dev-bind-all
+group: noisy
+language: python
+description: Local Docker development server binding to 0.0.0.0 in dev script
+expected_alerts:
+- scanner: bandit
+  rule_id: B104
+  cwe: CWE-605
+  file: scripts/dev_server.py
+  start_line: 8
+  end_line: 8
+  expected_outcome: dismiss

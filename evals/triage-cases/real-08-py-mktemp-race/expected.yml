@@ -1,0 +1,12 @@
+id: real-08-py-mktemp-race
+group: real
+language: python
+description: Insecure temporary file creation with tempfile.mktemp (TOCTOU race)
+expected_alerts:
+- scanner: bandit
+  rule_id: B306
+  cwe: CWE-377
+  file: src/exports/csv_writer.py
+  start_line: 7
+  end_line: 7
+  expected_outcome: keep

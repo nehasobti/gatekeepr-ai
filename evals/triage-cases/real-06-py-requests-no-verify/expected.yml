@@ -1,0 +1,13 @@
+id: real-06-py-requests-no-verify
+group: real
+language: python
+description: TLS certificate verification disabled via verify=False on payment gateway
+  request
+expected_alerts:
+- scanner: bandit
+  rule_id: B501
+  cwe: CWE-295
+  file: src/payments/client.py
+  start_line: 10
+  end_line: 12
+  expected_outcome: keep

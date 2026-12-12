@@ -1,0 +1,13 @@
+id: noisy-08-py-try-except-pass-cleanup
+group: noisy
+language: python
+description: Intentional try/except/pass ignoring missing optional lock file during
+  cleanup
+expected_alerts:
+- scanner: bandit
+  rule_id: B110
+  cwe: CWE-703
+  file: src/cache/cleanup.py
+  start_line: 9
+  end_line: 10
+  expected_outcome: dismiss

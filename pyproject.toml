@@ -34,6 +34,8 @@ dev = [
     "mypy>=1.10.0",
     "types-pyyaml>=6.0.12.20240311",
     "mkdocs-material>=9.5.0",
+    "bandit>=1.7.0",
+    "semgrep>=1.70.0",
 ]
 
 [project.scripts]

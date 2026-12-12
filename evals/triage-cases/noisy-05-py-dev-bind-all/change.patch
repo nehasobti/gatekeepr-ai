@@ -1,0 +1,15 @@
+diff --git a/scripts/dev_server.py b/scripts/dev_server.py
+new file mode 100644
+--- /dev/null
++++ b/scripts/dev_server.py
+@@ -0,0 +1,10 @@
++"""Local development preview server (not used in production)."""
++
++from http.server import HTTPServer, SimpleHTTPRequestHandler
++
++
++def run_local_dev_server(port: int = 8000) -> None:
++    # Bind all interfaces inside local Docker dev container only
++    bind_host = "0.0.0.0"
++    server = HTTPServer((bind_host, port), SimpleHTTPRequestHandler)
++    server.serve_forever()

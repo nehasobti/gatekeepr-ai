@@ -1,0 +1,16 @@
+diff --git a/src/accounts/queries.py b/src/accounts/queries.py
+new file mode 100644
+--- /dev/null
++++ b/src/accounts/queries.py
+@@ -0,0 +1,11 @@
++"""Account lookup database helpers."""
++
++import sqlite3
++from typing import Any
++
++
++def find_account_by_email(conn: sqlite3.Connection, email: str) -> list[tuple[Any, ...]]:
++    cursor = conn.cursor()
++    query = f"SELECT id, role FROM accounts WHERE email = '{email}'"
++    cursor.execute(query)
++    return cursor.fetchall()

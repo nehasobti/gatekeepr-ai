@@ -1,0 +1,12 @@
+id: noisy-06-py-random-shuffle
+group: noisy
+language: python
+description: Standard random.choice used for non-security UI featured-track selection
+expected_alerts:
+- scanner: bandit
+  rule_id: B311
+  cwe: CWE-330
+  file: src/ui/playlist.py
+  start_line: 7
+  end_line: 7
+  expected_outcome: dismiss

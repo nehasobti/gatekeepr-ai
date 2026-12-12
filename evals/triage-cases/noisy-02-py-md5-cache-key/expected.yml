@@ -1,0 +1,12 @@
+id: noisy-02-py-md5-cache-key
+group: noisy
+language: python
+description: MD5 used purely as a non-cryptographic cache key for image thumbnails
+expected_alerts:
+- scanner: bandit
+  rule_id: B324
+  cwe: CWE-327
+  file: src/cache/thumbnails.py
+  start_line: 8
+  end_line: 8
+  expected_outcome: dismiss

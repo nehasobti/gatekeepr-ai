@@ -1,0 +1,13 @@
+diff --git a/src/api/session_decoder.py b/src/api/session_decoder.py
+new file mode 100644
+--- /dev/null
++++ b/src/api/session_decoder.py
+@@ -0,0 +1,8 @@
++"""Decode incoming session payload from HTTP request."""
++
++import pickle
++from typing import Any
++
++
++def parse_session_payload(raw_body: bytes) -> Any:
++    return pickle.loads(raw_body)

@@ -377,12 +377,31 @@ def run_audit(
 
     # Stage 7: Triage scanner findings with LLM
     confirmed_scanner_findings: list[Finding] = scanner_findings
+    dismissed_scanner_findings: list[Finding] = []
+    triage_decisions: list[dict[str, object]] = []
     if scanner_findings and config.scanners.triage_with_llm:
-        confirmed_scanner_findings, _dismissed = triage_scanner_findings(
+        confirmed_scanner_findings, dismissed_scanner_findings = triage_scanner_findings(
             findings=scanner_findings,
             repo_root=root,
             llm=llm,
         )
+        confirmed_ids = {f.id for f in confirmed_scanner_findings}
+        triage_reasons = getattr(llm, "last_triage_reasons", {})
+        for sf in scanner_findings:
+            triage_decisions.append(
+                {
+                    "finding_id": sf.id,
+                    "file": sf.file,
+                    "start_line": sf.start_line,
+                    "end_line": sf.end_line,
+                    "title": sf.title,
+                    "category": sf.category.value,
+                    "cwe": sf.cwe,
+                    "source": sf.source,
+                    "decision": "keep" if sf.id in confirmed_ids else "dismiss",
+                    "reason": triage_reasons.get(sf.id, ""),
+                }
+            )
 
     # Stage 8: Merge and dedupe
     all_findings_lists = [*raw_findings_by_pass, confirmed_scanner_findings]
@@ -423,6 +442,8 @@ def run_audit(
             "cached_chunk_hits": cached_hits_count,
             "scanner_findings_count": len(scanner_findings),
             "triaged_scanner_findings_count": len(confirmed_scanner_findings),
+            "dismissed_scanner_findings_count": len(dismissed_scanner_findings),
+            "triage_decisions": triage_decisions,
             "scanner_outcomes": scanner_outcomes,
         },
     )

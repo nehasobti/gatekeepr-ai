@@ -1,0 +1,12 @@
+id: noisy-03-py-test-fake-password
+group: noisy
+language: python
+description: Unit test fixture with an obviously fake placeholder password
+expected_alerts:
+- scanner: bandit
+  rule_id: B105
+  cwe: CWE-259
+  file: tests/test_login_form.py
+  start_line: 5
+  end_line: 5
+  expected_outcome: dismiss

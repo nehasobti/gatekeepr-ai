@@ -1,0 +1,14 @@
+diff --git a/scripts/preview_export.py b/scripts/preview_export.py
+new file mode 100644
+--- /dev/null
++++ b/scripts/preview_export.py
+@@ -0,0 +1,9 @@
++"""Local CLI helper for writing static HTML previews."""
++
++from pathlib import Path
++
++DEFAULT_PREVIEW_DIR = "/tmp/gatekeeper-preview"
++
++
++def preview_output_path(name: str) -> Path:
++    return Path(DEFAULT_PREVIEW_DIR) / f"{name}.html"

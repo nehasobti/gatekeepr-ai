@@ -1,0 +1,10 @@
+diff --git a/src/billing/formula.py b/src/billing/formula.py
+new file mode 100644
+--- /dev/null
++++ b/src/billing/formula.py
+@@ -0,0 +1,5 @@
++"""Evaluate custom discount formula from API request."""
++
++
++def evaluate_discount(user_expression: str, subtotal: float) -> float:
++    return float(eval(user_expression, {"subtotal": subtotal}))

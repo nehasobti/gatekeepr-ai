@@ -1,0 +1,13 @@
+diff --git a/src/config/import_rules.py b/src/config/import_rules.py
+new file mode 100644
+--- /dev/null
++++ b/src/config/import_rules.py
+@@ -0,0 +1,8 @@
++"""Import custom workflow rules from uploaded YAML."""
++
++from typing import Any
++import yaml
++
++
++def parse_uploaded_rules(raw_yaml: str) -> Any:
++    return yaml.load(raw_yaml, Loader=yaml.Loader)

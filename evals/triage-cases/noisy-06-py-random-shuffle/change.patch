@@ -1,0 +1,12 @@
+diff --git a/src/ui/playlist.py b/src/ui/playlist.py
+new file mode 100644
+--- /dev/null
++++ b/src/ui/playlist.py
+@@ -0,0 +1,7 @@
++"""Pick a featured track for UI playback display."""
++
++import random
++
++
++def pick_featured_track(track_ids: list[str]) -> str:
++    return random.choice(track_ids)

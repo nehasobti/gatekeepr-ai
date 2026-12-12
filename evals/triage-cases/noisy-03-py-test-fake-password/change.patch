@@ -1,0 +1,11 @@
+diff --git a/tests/test_login_form.py b/tests/test_login_form.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_login_form.py
+@@ -0,0 +1,6 @@
++"""Unit test for login form serialization."""
++
++
++def make_test_login_payload() -> dict[str, str]:
++    password = "dummy-test-password-not-real"
++    return {"username": "alice@example.com", "password": password}

@@ -22,6 +22,7 @@ class MockLLMClient:
         self.config = config
         self.tracker = TokenUsageTracker()
         self.actual_model_id: str | None = "mock"
+        self.last_triage_reasons: dict[str, str] = {}
 
     def review_chunk(
         self,
@@ -56,11 +57,16 @@ class MockLLMClient:
         """Triage mock findings: drop findings with 'false-positive' or 'dismiss' in text."""
         self.tracker.add(input_tokens=len(findings) * 50, output_tokens=30)
         triaged: list[Finding] = []
+        reasons: dict[str, str] = {}
         for f in findings:
             snippet = snippets.get(f.id, "")
             combined = f"{f.explanation} {f.title} {snippet}".lower()
             if "false-positive" not in combined and "dismiss" not in combined:
                 triaged.append(f)
+                reasons[f.id] = "Retained by mock triage"
+            else:
+                reasons[f.id] = "Dismissed by mock triage marker"
+        self.last_triage_reasons = reasons
         return triaged
 
     def _scan_security_patterns(

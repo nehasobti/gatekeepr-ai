@@ -1,0 +1,12 @@
+id: real-04-py-sqli-format
+group: real
+language: python
+description: SQL injection via f-string interpolation into SQL query
+expected_alerts:
+- scanner: bandit
+  rule_id: B608
+  cwe: CWE-89
+  file: src/accounts/queries.py
+  start_line: 9
+  end_line: 9
+  expected_outcome: keep

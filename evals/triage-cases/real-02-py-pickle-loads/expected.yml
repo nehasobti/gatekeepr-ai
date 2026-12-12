@@ -1,0 +1,12 @@
+id: real-02-py-pickle-loads
+group: real
+language: python
+description: Insecure deserialization of untrusted request body with pickle.loads
+expected_alerts:
+- scanner: bandit
+  rule_id: B301
+  cwe: CWE-502
+  file: src/api/session_decoder.py
+  start_line: 8
+  end_line: 8
+  expected_outcome: keep

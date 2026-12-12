@@ -1,0 +1,12 @@
+id: noisy-04-py-test-assert
+group: noisy
+language: python
+description: Standard pytest assert statement in unit test code
+expected_alerts:
+- scanner: bandit
+  rule_id: B101
+  cwe: CWE-703
+  file: tests/test_pricing.py
+  start_line: 9
+  end_line: 9
+  expected_outcome: dismiss

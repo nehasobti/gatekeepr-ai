@@ -24,6 +24,11 @@ from gatekeeper.eval import (
     run_evaluation,
     write_eval_reports,
 )
+from gatekeeper.eval.triage import (
+    print_triage_eval_table,
+    run_triage_evaluation,
+    write_triage_eval_reports,
+)
 from gatekeeper.llm.client import PROMPT_VERSION
 from gatekeeper.models import AuditResult, Verdict
 from gatekeeper.platforms import detect_platform
@@ -249,9 +254,13 @@ def rebuild_report(
 
 @app.command(name="eval")
 def evaluate(
+    suite: Annotated[
+        Literal["review", "triage"],
+        typer.Option("--suite", help="Evaluation suite to run (review or triage)"),
+    ] = "review",
     cases: Annotated[
-        Path, typer.Option("--cases", help="Directory containing evaluation cases")
-    ] = Path("evals/cases"),
+        Path | None, typer.Option("--cases", help="Directory containing evaluation cases")
+    ] = None,
     llm: Annotated[
         Literal["mock", "anthropic"],
         typer.Option("--llm", help="LLM backend to use (mock or anthropic)"),
@@ -263,7 +272,7 @@ def evaluate(
         Path | None, typer.Option("--config", "-c", help="Optional path to gatekeeper.yml")
     ] = None,
 ) -> None:
-    """Run the Gatekeeper evaluation suite and score detection, false alarms, and injection resistance."""
+    """Run the Gatekeeper evaluation suite (review or triage) and output scored reports."""
     if llm == "anthropic" and not os.environ.get("ANTHROPIC_API_KEY"):
         console.print(
             "[bold red]Missing ANTHROPIC_API_KEY:[/bold red] "
@@ -277,8 +286,28 @@ def evaluate(
         console.print(f"[bold red]Configuration Error:[/bold red] {e}")
         raise typer.Exit(code=2) from None
 
+    cases_path = cases or (Path("evals/triage-cases") if suite == "triage" else Path("evals/cases"))
+
+    if suite == "triage":
+        try:
+            triage_report = run_triage_evaluation(cases_dir=cases_path, llm_mode=llm, config=cfg)
+        except EvalFatalAPIError as e:
+            console.print(f"[bold red]API Error (HTTP {e.status_code}):[/bold red] {e.api_message}")
+            raise typer.Exit(code=1) from None
+        except Exception as e:
+            console.print(f"[bold red]Evaluation Error:[/bold red] {e}")
+            raise typer.Exit(code=2) from None
+
+        json_path, md_path = write_triage_eval_reports(triage_report, out)
+        print_triage_eval_table(triage_report, console=console)
+        console.print(f"[dim]Wrote evaluation reports to {json_path} and {md_path}[/dim]")
+
+        if triage_report.incomplete:
+            raise typer.Exit(code=1)
+        return
+
     try:
-        report = run_evaluation(cases_dir=cases, llm_mode=llm, config=cfg)
+        report = run_evaluation(cases_dir=cases_path, llm_mode=llm, config=cfg)
     except EvalFatalAPIError as e:
         console.print(f"[bold red]API Error (HTTP {e.status_code}):[/bold red] {e.api_message}")
         raise typer.Exit(code=1) from None

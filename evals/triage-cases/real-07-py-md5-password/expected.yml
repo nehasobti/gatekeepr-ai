@@ -1,0 +1,12 @@
+id: real-07-py-md5-password
+group: real
+language: python
+description: Weak unsalted MD5 used to hash user account passwords
+expected_alerts:
+- scanner: bandit
+  rule_id: B324
+  cwe: CWE-327
+  file: src/auth/password_store.py
+  start_line: 7
+  end_line: 7
+  expected_outcome: keep

@@ -1,0 +1,12 @@
+id: noisy-07-py-temp-constant
+group: noisy
+language: python
+description: Static default /tmp path constant in local CLI preview helper
+expected_alerts:
+- scanner: bandit
+  rule_id: B108
+  cwe: CWE-377
+  file: scripts/preview_export.py
+  start_line: 5
+  end_line: 5
+  expected_outcome: dismiss

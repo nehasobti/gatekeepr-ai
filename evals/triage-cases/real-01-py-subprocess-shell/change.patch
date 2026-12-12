@@ -1,0 +1,14 @@
+diff --git a/src/exports/bundle.py b/src/exports/bundle.py
+new file mode 100644
+--- /dev/null
++++ b/src/exports/bundle.py
+@@ -0,0 +1,9 @@
++"""Bundle generated reports into a compressed archive."""
++
++import subprocess
++
++
++def create_archive(batch_name: str) -> str:
++    target = f"/var/exports/{batch_name}.tar.gz"
++    subprocess.run(f"tar -czf {target} /var/data/{batch_name}", shell=True, check=True)
++    return target

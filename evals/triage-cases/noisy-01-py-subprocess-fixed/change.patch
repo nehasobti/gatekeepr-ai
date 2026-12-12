@@ -1,0 +1,18 @@
+diff --git a/src/ops/git_info.py b/src/ops/git_info.py
+new file mode 100644
+--- /dev/null
++++ b/src/ops/git_info.py
+@@ -0,0 +1,13 @@
++"""Read current git short commit hash for build metadata."""
++
++import subprocess
++
++
++def read_short_sha() -> str:
++    proc = subprocess.run(
++        ["/usr/bin/git", "rev-parse", "--short", "HEAD"],
++        check=True,
++        capture_output=True,
++        text=True,
++    )
++    return proc.stdout.strip()

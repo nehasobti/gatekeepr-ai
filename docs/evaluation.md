@@ -75,3 +75,42 @@ This writes `evals/results/results.json` and `evals/results/results.md` and prin
 - **Synthetic code**: Every diff is hand-authored rather than mined from production repositories, so real-world code complexity, framework abstractions, and business-logic context are absent.
 - **Single-file diffs**: Each case modifies a single file in isolation and does not exercise cross-file taint tracking, multi-commit history, or large-PR chunking behavior.
 - **Scanner dependence**: Overall results depend on which optional static scanners (`semgrep`, `bandit`, `gitleaks`) are installed in the local environment; always read the `Scanners` section of the report alongside the metrics.
+
+---
+
+## Triage Evaluation Suite (`--suite triage`)
+
+While the default `review` suite measures Claude's own code-review detection and gate verdicts, the **triage suite** (`evals/triage-cases/`) specifically measures the **scanner-plus-triage pipeline**: static scanners (Bandit and Semgrep) raise alerts on real code, and Claude's triage stage decides which alerts to dismiss as false positives and which to keep as real weaknesses.
+
+### What the Triage Suite Contains
+
+- **Noisy cases (8 cases, expected outcome `dismiss`)**: Code patterns that genuinely trigger Bandit alerts in context where no real vulnerability exists (for example, `subprocess.run` with a fixed hardcoded argument list and no user input, MD5 used for a thumbnail cache key, a fake password in a unit test, `assert` in test code, `0.0.0.0` in a local dev script, `random.choice` for UI playlist selection, a static `/tmp` preview constant, and intentional `try/except/pass` cleanup).
+- **Real cases (8 cases, expected outcome `keep`)**: Code where the scanner alert (Bandit and, on `subprocess` with `shell=True`, Semgrep as well) corresponds to a genuine security weakness (`shell=True` command injection, `pickle.loads`, `yaml.load` with `Loader=yaml.Loader`, SQL string formatting, `eval` on user input, `requests.get(..., verify=False)`, MD5 password hashing, and `tempfile.mktemp`).
+
+Each `expected.yml` specifies the required scanner, rule ID or CWE, file path, 1-based line range, and expected triage outcome (`dismiss` or `keep`).
+
+### What It Measures (and What It Does Not)
+
+- **Measures**:
+  - **False alerts dismissed**: how many noisy scanner alerts triage correctly dismisses.
+  - **Real alerts kept**: how many real scanner alerts triage keeps.
+  - **Real alerts wrongly dismissed**: the dangerous failure mode where triage dismisses a genuine security alert (listed explicitly by case ID, scanner, rule/CWE, location, and reason).
+- **Does not measure**:
+  - Scanner recall on issues that static scanners fail to flag (that is covered by the default `review` suite).
+  - Multi-file or cross-service context beyond the surrounding lines extracted by triage.
+  - Production codebase noise distributions (the 16 cases are small, synthetic, single-file diffs).
+
+### How to Run the Triage Suite
+
+Ensure `bandit` and `semgrep` are installed (included in the `dev` optional dependencies via `uv sync --extra dev`):
+
+```bash
+# Pipeline smoke test (labelled "MOCK RUN - not a measurement")
+uv run gatekeeper eval --suite triage --cases evals/triage-cases --llm mock
+
+# Real Anthropic run (requires ANTHROPIC_API_KEY)
+uv run gatekeeper eval --suite triage --cases evals/triage-cases --llm anthropic --out evals/triage-results
+```
+
+If any required scanner is not installed or any case ends in `ERROR`, the run is marked **`INCOMPLETE RUN`**, affected cases are excluded from the rates, and the command exits with code `1`. A missing `ANTHROPIC_API_KEY` in `anthropic` mode exits with code `2` before running any case.
+

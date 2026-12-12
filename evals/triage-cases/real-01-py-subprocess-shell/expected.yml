@@ -1,0 +1,20 @@
+id: real-01-py-subprocess-shell
+group: real
+language: python
+description: OS command injection via subprocess.run with shell=True and user-controlled
+  batch name
+expected_alerts:
+- scanner: bandit
+  rule_id: B602
+  cwe: CWE-78
+  file: src/exports/bundle.py
+  start_line: 8
+  end_line: 8
+  expected_outcome: keep
+- scanner: semgrep
+  rule_id: Subprocess Shell True
+  cwe: CWE-78
+  file: src/exports/bundle.py
+  start_line: 8
+  end_line: 8
+  expected_outcome: keep
