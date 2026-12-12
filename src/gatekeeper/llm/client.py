@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import os
@@ -12,6 +13,7 @@ from typing import Any
 import anthropic
 import httpx2
 import jinja2
+from anthropic.resources.messages import Messages
 from anthropic.types import Message
 from tenacity import (
     retry,
@@ -33,116 +35,138 @@ logger = logging.getLogger("gatekeeper.llm.client")
 
 PROMPT_VERSION = "1.0.0"
 
+NON_RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({400, 401, 403, 404})
+_CREATE_SUPPORTS_TEMPERATURE: bool = "temperature" in inspect.signature(Messages.create).parameters
+
+
+class NonRetryableAPIError(RuntimeError):
+    """Raised on non-retryable Anthropic API errors (400, 401, 403, 404)."""
+
+    def __init__(self, status_code: int, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.api_message = message
+
+
+FINDINGS_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "findings": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "description": "Path relative to repo root",
+                    },
+                    "start_line": {
+                        "type": "integer",
+                        "description": "Start line number in new file",
+                    },
+                    "end_line": {
+                        "type": "integer",
+                        "description": "End line number in new file",
+                    },
+                    "severity": {
+                        "type": "string",
+                        "enum": ["critical", "high", "medium", "low", "info"],
+                    },
+                    "confidence": {
+                        "type": "string",
+                        "enum": ["high", "medium", "low"],
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": [
+                            "injection",
+                            "auth",
+                            "secrets",
+                            "crypto",
+                            "xss",
+                            "ssrf",
+                            "deserialization",
+                            "access_control",
+                            "error_handling",
+                            "performance",
+                            "maintainability",
+                            "bug",
+                            "other",
+                        ],
+                    },
+                    "owasp": {
+                        "type": ["string", "null"],
+                        "description": "OWASP category e.g. A03:2021 Injection",
+                    },
+                    "cwe": {
+                        "type": ["string", "null"],
+                        "description": "CWE id e.g. CWE-89",
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "Short issue title under 100 characters",
+                    },
+                    "explanation": {
+                        "type": "string",
+                        "description": "Clear explanation of why this is an issue",
+                    },
+                    "suggested_fix": {
+                        "type": "string",
+                        "description": "Actionable suggested fix",
+                    },
+                },
+                "required": [
+                    "file",
+                    "start_line",
+                    "end_line",
+                    "severity",
+                    "confidence",
+                    "category",
+                    "owasp",
+                    "cwe",
+                    "title",
+                    "explanation",
+                    "suggested_fix",
+                ],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["findings"],
+    "additionalProperties": False,
+}
+
+TRIAGE_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "verdicts": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "finding_id": {"type": "string"},
+                    "is_valid": {"type": "boolean"},
+                    "reason": {"type": "string"},
+                },
+                "required": ["finding_id", "is_valid", "reason"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["verdicts"],
+    "additionalProperties": False,
+}
+
 SUBMIT_FINDINGS_TOOL: dict[str, Any] = {
     "name": "submit_findings",
     "description": "Submit code review findings discovered in the diff.",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "findings": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "file": {
-                            "type": "string",
-                            "description": "Path relative to repo root",
-                        },
-                        "start_line": {
-                            "type": "integer",
-                            "description": "Start line number in new file",
-                        },
-                        "end_line": {
-                            "type": "integer",
-                            "description": "End line number in new file",
-                        },
-                        "severity": {
-                            "type": "string",
-                            "enum": ["critical", "high", "medium", "low", "info"],
-                        },
-                        "confidence": {
-                            "type": "string",
-                            "enum": ["high", "medium", "low"],
-                        },
-                        "category": {
-                            "type": "string",
-                            "enum": [
-                                "injection",
-                                "auth",
-                                "secrets",
-                                "crypto",
-                                "xss",
-                                "ssrf",
-                                "deserialization",
-                                "access_control",
-                                "error_handling",
-                                "performance",
-                                "maintainability",
-                                "bug",
-                                "other",
-                            ],
-                        },
-                        "owasp": {
-                            "type": ["string", "null"],
-                            "description": "OWASP category e.g. A03:2021 Injection",
-                        },
-                        "cwe": {
-                            "type": ["string", "null"],
-                            "description": "CWE id e.g. CWE-89",
-                        },
-                        "title": {
-                            "type": "string",
-                            "maxLength": 100,
-                            "description": "Short issue title under 100 characters",
-                        },
-                        "explanation": {
-                            "type": "string",
-                            "description": "Clear explanation of why this is an issue",
-                        },
-                        "suggested_fix": {
-                            "type": "string",
-                            "description": "Actionable suggested fix",
-                        },
-                    },
-                    "required": [
-                        "file",
-                        "start_line",
-                        "end_line",
-                        "severity",
-                        "confidence",
-                        "category",
-                        "title",
-                        "explanation",
-                        "suggested_fix",
-                    ],
-                },
-            }
-        },
-        "required": ["findings"],
-    },
+    "input_schema": FINDINGS_OUTPUT_SCHEMA,
 }
 
 SUBMIT_TRIAGE_TOOL: dict[str, Any] = {
     "name": "submit_triage",
     "description": "Submit triage verdicts indicating whether scanner findings are true positives or false positives.",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "verdicts": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "finding_id": {"type": "string"},
-                        "is_valid": {"type": "boolean"},
-                        "reason": {"type": "string"},
-                    },
-                    "required": ["finding_id", "is_valid", "reason"],
-                },
-            }
-        },
-        "required": ["verdicts"],
-    },
+    "input_schema": TRIAGE_OUTPUT_SCHEMA,
 }
 
 
@@ -228,19 +252,25 @@ class LLMClient:
         self,
         system_blocks: list[Any],
         messages_payload: list[Any],
-        tools_payload: list[Any],
-        tool_choice_payload: dict[str, Any],
+        output_schema: dict[str, Any],
     ) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "model": self.config.model.name,
             "max_tokens": self.config.model.max_output_tokens,
             "system": system_blocks,
             "messages": messages_payload,
-            "tools": tools_payload,
-            "tool_choice": tool_choice_payload,
+            "output_config": {
+                "format": {
+                    "type": "json_schema",
+                    "schema": output_schema,
+                }
+            },
         }
         if self.config.model.temperature is not None:
-            kwargs["extra_body"] = {"temperature": self.config.model.temperature}
+            if _CREATE_SUPPORTS_TEMPERATURE:
+                kwargs["temperature"] = self.config.model.temperature
+            else:
+                kwargs["extra_body"] = {"temperature": self.config.model.temperature}
         return kwargs
 
     @retry(
@@ -255,10 +285,11 @@ class LLMClient:
             )
         ),
     )
-    def _call_claude_with_tool(
+    def _call_claude_structured(
         self,
         system_prompt: str,
         user_message: str,
+        output_schema: dict[str, Any],
     ) -> Message:
         system_blocks: list[Any] = [
             {
@@ -268,28 +299,88 @@ class LLMClient:
             }
         ]
         messages_payload: list[Any] = [{"role": "user", "content": user_message}]
-        tools_payload: list[Any] = [SUBMIT_FINDINGS_TOOL]
-        tool_choice_payload: dict[str, Any] = {"type": "tool", "name": "submit_findings"}
 
         create_kwargs = self._build_create_kwargs(
             system_blocks=system_blocks,
             messages_payload=messages_payload,
-            tools_payload=tools_payload,
-            tool_choice_payload=tool_choice_payload,
+            output_schema=output_schema,
         )
         try:
             response = self.client.messages.create(**create_kwargs)
         except anthropic.NotFoundError as exc:
-            raise RuntimeError(
+            raise NonRetryableAPIError(
+                404,
                 f"Anthropic model '{self.config.model.name}' was not found (API 404). "
-                "Update model.name in gatekeeper.yml or check your Anthropic account access."
+                "Update model.name in gatekeeper.yml or check your Anthropic account access.",
             ) from exc
+        except anthropic.APIStatusError as exc:
+            if exc.status_code in NON_RETRYABLE_STATUS_CODES:
+                raise NonRetryableAPIError(exc.status_code, str(exc)) from exc
+            raise
 
         if isinstance(response, Message):
             if response.model:
                 self.actual_model_id = response.model
             return response
         raise RuntimeError(f"Unexpected response type from Claude: {type(response)}")
+
+    def _call_claude_with_tool(
+        self,
+        system_prompt: str,
+        user_message: str,
+    ) -> Message:
+        return self._call_claude_structured(
+            system_prompt=system_prompt,
+            user_message=user_message,
+            output_schema=FINDINGS_OUTPUT_SCHEMA,
+        )
+
+    @staticmethod
+    def _extract_structured_list(
+        response: Message,
+        expected_key: str,
+        legacy_tool_name: str,
+    ) -> list[Any] | None:
+        """Extract a structured list from a JSON text block or legacy tool_use block."""
+        for block in response.content:
+            if (
+                block.type == "tool_use"
+                and block.name == legacy_tool_name
+                and isinstance(block.input, dict)
+            ):
+                items = block.input.get(expected_key)
+                if isinstance(items, list):
+                    return items
+
+        for block in response.content:
+            if block.type == "text":
+                raw = block.text.strip()
+                if not raw:
+                    continue
+                if raw.startswith("```"):
+                    lines = raw.splitlines()
+                    if len(lines) >= 2 and lines[-1].strip() == "```":
+                        raw = "\n".join(lines[1:-1]).strip()
+                try:
+                    parsed = json.loads(raw)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(parsed, dict):
+                    items = parsed.get(expected_key)
+                    if isinstance(items, list):
+                        return items
+
+        return None
+
+    def _record_usage(self, response: Message) -> None:
+        cache_read = getattr(response.usage, "cache_read_input_tokens", 0) or 0
+        cache_write = getattr(response.usage, "cache_creation_input_tokens", 0) or 0
+        self.tracker.add(
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+            cached_read=cache_read,
+            cached_creation=cache_write,
+        )
 
     def review_chunk(
         self,
@@ -307,32 +398,34 @@ class LLMClient:
         system_prompt = self.render_system_prompt(pass_name)
         user_message = f"Please review the following git diff for {pass_name}:\n\n```diff\n{chunk_content}\n```"
 
-        response = self._call_claude_with_tool(system_prompt, user_message)
+        findings_data: list[Any] | None = None
+        for attempt in range(2):
+            response = self._call_claude_with_tool(system_prompt, user_message)
+            self._record_usage(response)
+            findings_data = self._extract_structured_list(
+                response=response,
+                expected_key="findings",
+                legacy_tool_name="submit_findings",
+            )
+            if findings_data is not None:
+                break
+            if attempt == 0:
+                logger.warning(
+                    "Claude response for %s pass contained no usable structured result; retrying once.",
+                    pass_name,
+                )
 
-        # Record usage
-        cache_read = getattr(response.usage, "cache_read_input_tokens", 0) or 0
-        cache_write = getattr(response.usage, "cache_creation_input_tokens", 0) or 0
-        self.tracker.add(
-            input_tokens=response.usage.input_tokens,
-            output_tokens=response.usage.output_tokens,
-            cached_read=cache_read,
-            cached_creation=cache_write,
-        )
+        if findings_data is None:
+            raise RuntimeError(
+                f"Claude response for '{pass_name}' pass contained no usable structured result after retry."
+            )
 
         findings: list[Finding] = []
-        for block in response.content:
-            if (
-                block.type == "tool_use"
-                and block.name == "submit_findings"
-                and isinstance(block.input, dict)
-            ):
-                findings_data = block.input.get("findings", [])
-                if isinstance(findings_data, list):
-                    for item in findings_data:
-                        if isinstance(item, dict):
-                            parsed = self._parse_finding_item(item, valid_lines)
-                            if parsed is not None:
-                                findings.append(parsed)
+        for item in findings_data:
+            if isinstance(item, dict):
+                parsed = self._parse_finding_item(item, valid_lines)
+                if parsed is not None:
+                    findings.append(parsed)
 
         return findings
 
@@ -368,55 +461,40 @@ class LLMClient:
             items_payload, indent=2
         )
 
-        system_blocks: list[Any] = [
-            {
-                "type": "text",
-                "text": system_prompt,
-                "cache_control": {"type": "ephemeral"},
-            }
-        ]
-        messages_payload: list[Any] = [{"role": "user", "content": user_message}]
-        tools_payload: list[Any] = [SUBMIT_TRIAGE_TOOL]
-        tool_choice_payload: dict[str, Any] = {"type": "tool", "name": "submit_triage"}
-
-        create_kwargs = self._build_create_kwargs(
-            system_blocks=system_blocks,
-            messages_payload=messages_payload,
-            tools_payload=tools_payload,
-            tool_choice_payload=tool_choice_payload,
-        )
         try:
-            response = self.client.messages.create(**create_kwargs)
-            if isinstance(response, Message) and response.model:
-                self.actual_model_id = response.model
-            cache_read = getattr(response.usage, "cache_read_input_tokens", 0) or 0
-            cache_write = getattr(response.usage, "cache_creation_input_tokens", 0) or 0
-            self.tracker.add(
-                input_tokens=response.usage.input_tokens,
-                output_tokens=response.usage.output_tokens,
-                cached_read=cache_read,
-                cached_creation=cache_write,
-            )
+            verdicts: list[Any] | None = None
+            for attempt in range(2):
+                response = self._call_claude_structured(
+                    system_prompt=system_prompt,
+                    user_message=user_message,
+                    output_schema=TRIAGE_OUTPUT_SCHEMA,
+                )
+                self._record_usage(response)
+                verdicts = self._extract_structured_list(
+                    response=response,
+                    expected_key="verdicts",
+                    legacy_tool_name="submit_triage",
+                )
+                if verdicts is not None:
+                    break
+                if attempt == 0:
+                    logger.warning(
+                        "Claude triage response contained no usable structured result; retrying once."
+                    )
+
+            if verdicts is None:
+                raise RuntimeError(
+                    "Claude triage response contained no usable structured result after retry."
+                )
 
             valid_ids: set[str] = set()
-            for block in response.content:
-                if (
-                    block.type == "tool_use"
-                    and block.name == "submit_triage"
-                    and isinstance(block.input, dict)
-                ):
-                    verdicts = block.input.get("verdicts", [])
-                    if isinstance(verdicts, list):
-                        for v in verdicts:
-                            if isinstance(v, dict) and v.get("is_valid") is True:
-                                valid_ids.add(str(v.get("finding_id")))
+            for v in verdicts:
+                if isinstance(v, dict) and v.get("is_valid") is True:
+                    valid_ids.add(str(v.get("finding_id")))
 
             return [f for f in findings if f.id in valid_ids]
-        except anthropic.NotFoundError as exc:
-            raise RuntimeError(
-                f"Anthropic model '{self.config.model.name}' was not found (API 404). "
-                "Update model.name in gatekeeper.yml or check your Anthropic account access."
-            ) from exc
+        except NonRetryableAPIError:
+            raise
         except Exception as e:
             logger.warning(f"LLM triage failed: {e}. Retaining original findings.")
             return findings

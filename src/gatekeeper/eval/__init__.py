@@ -6,6 +6,7 @@ from gatekeeper.eval.report import (
     write_eval_reports,
 )
 from gatekeeper.eval.runner import (
+    EvalFatalAPIError,
     EvalPlatform,
     load_eval_cases,
     materialize_patch_files,
@@ -37,6 +38,7 @@ __all__ = [
     "CaseScore",
     "EvalCase",
     "EvalCaseSpec",
+    "EvalFatalAPIError",
     "EvalPlatform",
     "EvalReport",
     "EvalSummaryMetrics",

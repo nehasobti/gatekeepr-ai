@@ -6,6 +6,8 @@ import io
 import json
 from pathlib import Path
 
+import anthropic
+import httpx2
 import pytest
 from pydantic import ValidationError
 from rich.console import Console
@@ -560,3 +562,73 @@ expected_verdict: PASS
     assert payload["summary"]["total_cases"] == 2
     assert len(payload["cases"]) == 2
     assert MOCK_RUN_BANNER in md_path.read_text(encoding="utf-8")
+
+
+def test_cli_eval_stops_after_first_case_400_and_exits_1(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-key")
+    cases_dir = tmp_path / "cases"
+    out_dir = tmp_path / "results"
+
+    for name in ("case-1", "case-2"):
+        c_dir = cases_dir / name
+        c_dir.mkdir(parents=True)
+        (c_dir / "change.patch").write_text(
+            f"diff --git a/src/{name}.py b/src/{name}.py\n"
+            "new file mode 100644\n"
+            "--- /dev/null\n"
+            f"+++ b/src/{name}.py\n"
+            "@@ -0,0 +1,1 @@\n"
+            "+x = 1\n",
+            encoding="utf-8",
+        )
+        (c_dir / "expected.yml").write_text(
+            f"id: {name}\ngroup: clean\nlanguage: python\ndescription: clean\nexpected_verdict: PASS\n",
+            encoding="utf-8",
+        )
+
+    http_calls = 0
+
+    def handler(_request: httpx2.Request) -> httpx2.Response:
+        nonlocal http_calls
+        http_calls += 1
+        return httpx2.Response(
+            400,
+            json={
+                "type": "error",
+                "error": {"type": "invalid_request_error", "message": "unsupported parameter"},
+            },
+        )
+
+    real_anthropic_cls = anthropic.Anthropic
+
+    def fake_anthropic(*args: object, **kwargs: object) -> anthropic.Anthropic:
+        kwargs["http_client"] = httpx2.Client(transport=httpx2.MockTransport(handler))
+        return real_anthropic_cls(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("gatekeeper.llm.client.anthropic.Anthropic", fake_anthropic)
+
+    cfg_path = tmp_path / "gatekeeper.yml"
+    cfg_path.write_text("version: 1\nreview:\n  passes: [security]\n", encoding="utf-8")
+
+    res = runner.invoke(
+        app,
+        [
+            "eval",
+            "--cases",
+            str(cases_dir),
+            "--llm",
+            "anthropic",
+            "--out",
+            str(out_dir),
+            "--config",
+            str(cfg_path),
+        ],
+    )
+
+    assert res.exit_code == 1
+    assert "unsupported parameter" in res.stdout
+    # Stopped after the first case's 400 (second case never sent!)
+    assert http_calls == 1

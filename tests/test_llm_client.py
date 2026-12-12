@@ -12,7 +12,12 @@ from anthropic.types import Message, ToolUseBlock, Usage
 from gatekeeper.config import GatekeeperConfig, ModelPricingConfig
 from gatekeeper.engine.audit import run_audit
 from gatekeeper.eval.runner import EvalPlatform
-from gatekeeper.llm.client import PROMPT_VERSION, LLMClient, TokenUsageTracker
+from gatekeeper.llm.client import (
+    PROMPT_VERSION,
+    LLMClient,
+    NonRetryableAPIError,
+    TokenUsageTracker,
+)
 from gatekeeper.models import (
     COST_ESTIMATED_LABEL,
     COST_NOT_CONFIGURED_LABEL,
@@ -174,7 +179,11 @@ def test_budget_exceeded_handling() -> None:
     assert client.review_chunk("diff", "security", {}) == []
 
 
-def _mock_anthropic_message_json(response_model: str = "claude-sonnet-5-5-20260101") -> dict[str, object]:
+def _mock_anthropic_message_json(
+    response_model: str = "claude-sonnet-5-5-20260101",
+    text: str | None = None,
+) -> dict[str, object]:
+    payload_text = text if text is not None else json.dumps({"findings": []})
     return {
         "id": "msg_http_01",
         "type": "message",
@@ -182,13 +191,11 @@ def _mock_anthropic_message_json(response_model: str = "claude-sonnet-5-5-202601
         "model": response_model,
         "content": [
             {
-                "type": "tool_use",
-                "id": "toolu_01",
-                "name": "submit_findings",
-                "input": {"findings": []},
+                "type": "text",
+                "text": payload_text,
             }
         ],
-        "stop_reason": "tool_use",
+        "stop_reason": "end_turn",
         "usage": {
             "input_tokens": 500,
             "output_tokens": 100,
@@ -236,6 +243,9 @@ def test_http_temperature_sent_only_when_set_and_response_model_recorded() -> No
 
     body_unset = captured_bodies[-1]
     assert "temperature" not in body_unset
+    assert "tool_choice" not in body_unset
+    assert "tools" not in body_unset
+    assert isinstance(body_unset.get("output_config"), dict)
     assert body_unset["model"] == "claude-sonnet-5-5"
     assert client_unset.actual_model_id == "claude-sonnet-5-5-20260101"
 
@@ -323,3 +333,52 @@ def test_audit_records_response_model_and_cost_labels(
     assert res2.metadata.cost_label == COST_ESTIMATED_LABEL
     assert COST_ESTIMATED_LABEL in (tmp_path / "out2" / "report.md").read_text(encoding="utf-8")
     assert COST_ESTIMATED_LABEL in (tmp_path / "out2" / "report.html").read_text(encoding="utf-8")
+
+
+def test_http_text_only_response_retries_once_then_fails() -> None:
+    call_count = 0
+
+    def handler(_request: httpx2.Request) -> httpx2.Response:
+        nonlocal call_count
+        call_count += 1
+        return httpx2.Response(
+            200,
+            json=_mock_anthropic_message_json(
+                text="Everything looks good to me, no issues found!"
+            ),
+        )
+
+    cfg = GatekeeperConfig()
+    mock_http = httpx2.Client(transport=httpx2.MockTransport(handler))
+    client = LLMClient(config=cfg, api_key="sk-ant-test-key", http_client=mock_http)
+
+    with pytest.raises(RuntimeError, match="no usable structured result"):
+        client.review_chunk("diff", "security", {"src/app.py": {1}})
+
+    # Retried exactly once => 2 total HTTP calls
+    assert call_count == 2
+
+
+def test_http_400_is_not_retried() -> None:
+    call_count = 0
+
+    def handler(_request: httpx2.Request) -> httpx2.Response:
+        nonlocal call_count
+        call_count += 1
+        return httpx2.Response(
+            400,
+            json={
+                "type": "error",
+                "error": {"type": "invalid_request_error", "message": "bad request param"},
+            },
+        )
+
+    cfg = GatekeeperConfig()
+    mock_http = httpx2.Client(transport=httpx2.MockTransport(handler))
+    client = LLMClient(config=cfg, api_key="sk-ant-test-key", http_client=mock_http)
+
+    with pytest.raises(NonRetryableAPIError) as exc_info:
+        client.review_chunk("diff", "security", {"src/app.py": {1}})
+
+    assert exc_info.value.status_code == 400
+    assert call_count == 1

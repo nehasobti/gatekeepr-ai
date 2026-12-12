@@ -18,7 +18,12 @@ from gatekeeper.config import (
     load_config,
 )
 from gatekeeper.engine.audit import run_audit
-from gatekeeper.eval import print_eval_table, run_evaluation, write_eval_reports
+from gatekeeper.eval import (
+    EvalFatalAPIError,
+    print_eval_table,
+    run_evaluation,
+    write_eval_reports,
+)
 from gatekeeper.llm.client import PROMPT_VERSION
 from gatekeeper.models import AuditResult, Verdict
 from gatekeeper.platforms import detect_platform
@@ -274,6 +279,9 @@ def evaluate(
 
     try:
         report = run_evaluation(cases_dir=cases, llm_mode=llm, config=cfg)
+    except EvalFatalAPIError as e:
+        console.print(f"[bold red]API Error (HTTP {e.status_code}):[/bold red] {e.api_message}")
+        raise typer.Exit(code=1) from None
     except Exception as e:
         console.print(f"[bold red]Evaluation Error:[/bold red] {e}")
         raise typer.Exit(code=2) from None

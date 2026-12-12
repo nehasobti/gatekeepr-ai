@@ -20,7 +20,7 @@ from gatekeeper.engine.rules import evaluate_gate
 from gatekeeper.engine.suppressions import apply_suppressions
 from gatekeeper.engine.triage import triage_scanner_findings
 from gatekeeper.llm.cache import ChunkResultCache
-from gatekeeper.llm.client import PROMPT_VERSION, LLMClient
+from gatekeeper.llm.client import PROMPT_VERSION, LLMClient, NonRetryableAPIError
 from gatekeeper.llm.mock import MockLLMClient
 from gatekeeper.models import (
     AuditMetadata,
@@ -357,6 +357,11 @@ def run_audit(
             except Exception as e:
                 if config.gate.fail_on_llm_error:
                     duration = time.monotonic() - start_monotonic
+                    err_extra: dict[str, object] = {}
+                    if isinstance(e, NonRetryableAPIError):
+                        err_extra["non_retryable_api_error"] = True
+                        err_extra["api_status_code"] = e.status_code
+                        err_extra["api_error_message"] = e.api_message
                     res = AuditResult(
                         verdict=Verdict.ERROR,
                         error_message=f"Review pass failed: {e}",
@@ -364,6 +369,7 @@ def run_audit(
                             tool_version=__version__,
                             start_time=start_time_iso,
                             duration_seconds=round(duration, 3),
+                            extra=err_extra,
                         ),
                     )
                     print_console_report(res)

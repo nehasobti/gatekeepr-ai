@@ -22,9 +22,18 @@ from gatekeeper.eval.scoring import (
     format_incomplete_banner,
     score_case,
 )
-from gatekeeper.models import AuditResult
+from gatekeeper.models import AuditResult, Verdict
 from gatekeeper.platforms.base import Platform, PlatformContext
 from gatekeeper.report import console as report_console_mod
+
+
+class EvalFatalAPIError(RuntimeError):
+    """Raised when the first eval case fails with a non-retryable API error (400/401/403/404)."""
+
+    def __init__(self, status_code: int, api_message: str) -> None:
+        super().__init__(api_message)
+        self.status_code = status_code
+        self.api_message = api_message
 
 
 class EvalPlatform(Platform):
@@ -153,7 +162,7 @@ def run_evaluation(
     try:
         with tempfile.TemporaryDirectory(prefix="gatekeeper-eval-") as tmp_root_str:
             tmp_root = Path(tmp_root_str)
-            for case in cases:
+            for idx, case in enumerate(cases):
                 case_work_dir = tmp_root / case.spec.id
                 repo_dir = case_work_dir / "repo"
                 report_dir = case_work_dir / "report"
@@ -177,6 +186,23 @@ def run_evaluation(
                     repo_root=repo_dir,
                     enable_cache=False,
                 )
+
+                if idx == 0 and result.verdict == Verdict.ERROR:
+                    extra = result.metadata.extra
+                    status_code = extra.get("api_status_code")
+                    if extra.get("non_retryable_api_error") is True or status_code in (
+                        400,
+                        401,
+                        403,
+                        404,
+                    ):
+                        msg = str(
+                            extra.get("api_error_message")
+                            or result.error_message
+                            or "Non-retryable API error"
+                        )
+                        code = int(status_code) if isinstance(status_code, int) else 400
+                        raise EvalFatalAPIError(status_code=code, api_message=msg)
 
                 if observed_model_id is None and result.metadata.model:
                     observed_model_id = result.metadata.model

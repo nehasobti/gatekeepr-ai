@@ -27,6 +27,7 @@ MANIFEST
 env/
 venv/
 ENV/
+.env
 
 # Testing & quality
 .pytest_cache/
