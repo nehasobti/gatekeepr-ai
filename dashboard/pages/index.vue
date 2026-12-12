@@ -463,7 +463,7 @@ const topCategories = ref<any[]>([]);
 const severityMap = ref<any>({});
 const reposSummary = ref<any[]>([]);
 const demoData = ref(false);
-const readOnly = ref(false);
+const readOnly = ref(Boolean(useRuntimeConfig().public.readOnly));
 const latestModel = ref<string | null>(null);
 
 const selectedRepo = ref('');

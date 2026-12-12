@@ -36,7 +36,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: nehasobti/gatekeepr-ai@v1.0.0
+      - uses: nehasobti/gatekeepr-ai@main
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -112,7 +112,7 @@ Every run outputs to `gatekeeper-report/`:
 > **Note:** This project is not published on PyPI (the `gatekeeper-ai` name on PyPI is an unrelated package). Install directly from this GitHub repository pinned to a tag or commit:
 
 ```bash
-pip install "git+https://github.com/nehasobti/gatekeepr-ai@v1.0.0"
+pip install "git+https://github.com/nehasobti/gatekeepr-ai@main"
 
 # Initialize starter configuration
 gatekeeper init

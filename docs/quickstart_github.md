@@ -42,7 +42,7 @@ jobs:
           fetch-depth: 0
 
       - name: Run Gatekeeper AI Audit
-        uses: nehasobti/gatekeepr-ai@v1.0.0
+        uses: nehasobti/gatekeepr-ai@main
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
